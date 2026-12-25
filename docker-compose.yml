@@ -1,0 +1,25 @@
+# PostgreSQL for WifiPlz (local development)
+# Start:  docker compose up -d
+# Stop:   docker compose down        (data is kept in the "wifiplz-pgdata" volume)
+# Reset:  docker compose down -v     (deletes all data)
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: wifiplz-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: wifiplz
+      POSTGRES_PASSWORD: wifiplz_dev_password
+      POSTGRES_DB: wifiplz
+    ports:
+      - "5432:5432"
+    volumes:
+      - wifiplz-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wifiplz -d wifiplz"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  wifiplz-pgdata:

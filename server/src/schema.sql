@@ -1,0 +1,157 @@
+-- WifiPlz schema. Safe to run multiple times.
+
+CREATE TABLE IF NOT EXISTS users (
+  id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  auth_type     TEXT NOT NULL CHECK (auth_type IN ('guest', 'google')),
+  display_name  TEXT NOT NULL,
+  google_sub    TEXT UNIQUE,
+  avatar_url    TEXT,
+  device_id     TEXT UNIQUE,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS locations (
+  id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  name             TEXT NOT NULL,
+  normalized_name  TEXT NOT NULL UNIQUE,
+  address          TEXT,
+  created_by       UUID REFERENCES users(id) ON DELETE SET NULL,
+  created_at       TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS posts (
+  id             UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  location_id    UUID NOT NULL REFERENCES locations(id) ON DELETE CASCADE,
+  user_id        UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  ssid           TEXT NOT NULL,
+  password_enc   TEXT NOT NULL,
+  address        TEXT,
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS posts_location_idx ON posts (location_id);
+CREATE INDEX IF NOT EXISTS posts_user_idx ON posts (user_id);
+
+-- One vote per device per post (device_id is stored in the browser).
+CREATE TABLE IF NOT EXISTS votes (
+  id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  post_id     UUID NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+  user_id     UUID REFERENCES users(id) ON DELETE SET NULL,
+  device_id   TEXT NOT NULL,
+  value       SMALLINT NOT NULL CHECK (value IN (1, -1)),
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (post_id, device_id)
+);
+CREATE INDEX IF NOT EXISTS votes_user_idx ON votes (user_id);
+
+CREATE TABLE IF NOT EXISTS user_achievements (
+  user_id      UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  code         TEXT NOT NULL,
+  unlocked_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, code)
+);
+
+-- Duplicate guard: HMAC of (location, SSID, password). Added after the first release.
+ALTER TABLE posts ADD COLUMN IF NOT EXISTS dedupe_key TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS posts_dedupe_idx ON posts (dedupe_key) WHERE dedupe_key IS NOT NULL;
+
+-- Bookmarks: private to the user who saved them.
+CREATE TABLE IF NOT EXISTS bookmarks (
+  user_id     UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  post_id     UUID NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, post_id)
+);
+
+-- Guided tour: set once the user has finished or skipped it.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS tour_done BOOLEAN NOT NULL DEFAULT false;
+
+-- Addresses belong to the location, not to each post. Anyone can suggest a correction;
+-- the address with the most agreeing devices is the one shown. The first address is the
+-- creator's own suggestion (author:<id> vote), like the author's thumbs up on posts.
+CREATE TABLE IF NOT EXISTS location_addresses (
+  id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  location_id  UUID NOT NULL REFERENCES locations(id) ON DELETE CASCADE,
+  address      TEXT NOT NULL,
+  normalized   TEXT NOT NULL,
+  user_id      UUID REFERENCES users(id) ON DELETE SET NULL,
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (location_id, normalized)
+);
+CREATE TABLE IF NOT EXISTS location_address_votes (
+  address_id  UUID NOT NULL REFERENCES location_addresses(id) ON DELETE CASCADE,
+  device_id   TEXT NOT NULL,
+  user_id     UUID REFERENCES users(id) ON DELETE SET NULL,
+  PRIMARY KEY (address_id, device_id)
+);
+
+-- Move existing location addresses into the new table (safe to run again).
+INSERT INTO location_addresses (location_id, address, normalized, user_id)
+SELECT id, address, lower(trim(address)), created_by FROM locations
+WHERE address IS NOT NULL AND trim(address) <> ''
+ON CONFLICT DO NOTHING;
+INSERT INTO location_address_votes (address_id, device_id, user_id)
+SELECT id, 'author:' || id, user_id FROM location_addresses
+ON CONFLICT DO NOTHING;
+
+-- Admin, feedback and takedown requests
+ALTER TABLE users ADD COLUMN IF NOT EXISTS email TEXT;
+ALTER TABLE locations ADD COLUMN IF NOT EXISTS taken_down_at TIMESTAMPTZ;
+
+CREATE TABLE IF NOT EXISTS feedback (
+  id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id     UUID REFERENCES users(id) ON DELETE SET NULL,
+  message     TEXT NOT NULL,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS takedown_requests (
+  id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  location_id  UUID NOT NULL REFERENCES locations(id) ON DELETE CASCADE,
+  user_id      UUID REFERENCES users(id) ON DELETE SET NULL,
+  note         TEXT NOT NULL,
+  status       TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'accepted', 'rejected')),
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  decided_at   TIMESTAMPTZ
+);
+CREATE UNIQUE INDEX IF NOT EXISTS takedown_pending_idx ON takedown_requests (location_id, user_id) WHERE status = 'pending';
+
+ALTER TABLE takedown_requests ADD COLUMN IF NOT EXISTS owner_confirmed BOOLEAN NOT NULL DEFAULT false;
+
+-- Country / state / city reference data (imported once from src/data/geo.json; source: dr5hn/countries-states-cities-database, ODbL).
+CREATE TABLE IF NOT EXISTS geo_countries (
+  id    INT PRIMARY KEY,
+  iso2  TEXT NOT NULL,
+  name  TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS geo_states (
+  id          INT PRIMARY KEY,
+  country_id  INT NOT NULL REFERENCES geo_countries(id),
+  name        TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS geo_cities (
+  id          INT PRIMARY KEY,
+  state_id    INT NOT NULL REFERENCES geo_states(id),
+  country_id  INT NOT NULL REFERENCES geo_countries(id),
+  name        TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS geo_states_country_idx ON geo_states (country_id, name);
+CREATE INDEX IF NOT EXISTS geo_cities_state_idx ON geo_cities (state_id, name);
+
+-- A user's default region (set on first visit, editable in profile).
+ALTER TABLE users ADD COLUMN IF NOT EXISTS country_id INT REFERENCES geo_countries(id);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS state_id INT REFERENCES geo_states(id);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS city_id INT REFERENCES geo_cities(id);
+
+-- A location's region. Set when the location is created; corrected together with its address.
+ALTER TABLE locations ADD COLUMN IF NOT EXISTS country_id INT REFERENCES geo_countries(id);
+ALTER TABLE locations ADD COLUMN IF NOT EXISTS state_id INT REFERENCES geo_states(id);
+ALTER TABLE locations ADD COLUMN IF NOT EXISTS city_id INT REFERENCES geo_cities(id);
+CREATE INDEX IF NOT EXISTS locations_city_idx ON locations (city_id);
+
+-- An address suggestion can carry a region too: the address and region are corrected together.
+-- The location's region follows the top-voted suggestion (see syncLocationRegion in routes.js).
+ALTER TABLE location_addresses ADD COLUMN IF NOT EXISTS country_id INT REFERENCES geo_countries(id);
+ALTER TABLE location_addresses ADD COLUMN IF NOT EXISTS state_id INT REFERENCES geo_states(id);
+ALTER TABLE location_addresses ADD COLUMN IF NOT EXISTS city_id INT REFERENCES geo_cities(id);
+ALTER TABLE location_addresses DROP CONSTRAINT IF EXISTS location_addresses_location_id_normalized_key;
+CREATE UNIQUE INDEX IF NOT EXISTS location_addresses_dedupe_idx ON location_addresses (location_id, normalized, COALESCE(country_id, 0), COALESCE(state_id, 0), COALESCE(city_id, 0));

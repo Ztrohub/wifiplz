@@ -1,0 +1,29 @@
+# Dependencies and build output
+node_modules/
+dist/
+dist-native/
+
+# Secrets and local settings (the *.example files stay in git)
+.env
+.env.*
+!.env.example
+server/.env
+client/.env.apk
+client/android/local.properties
+
+# Android build output and generated native files
+client/android/.gradle/
+client/android/app/build/
+client/android/build/
+client/android/app/src/main/assets/public/
+client/android/app/src/main/assets/capacitor.*
+*.apk
+*.aab
+
+# Local-only folders
+builds/
+backups/
+scripts/logs/
+scripts/data/
+*.dump
+*.log
