@@ -143,7 +143,8 @@ async function queryPosts(where, params, deviceId) {
             COALESCE(SUM(POWER(0.5, EXTRACT(EPOCH FROM (now() - v.created_at)) / 86400.0 / 14)) FILTER (WHERE v.value = -1), 0)::float8 AS dn_w,
             COUNT(v.id) FILTER (WHERE v.value = 1)::int AS up_n,
             COUNT(v.id) FILTER (WHERE v.value = -1)::int AS down_n,
-            (SELECT mv.value FROM votes mv WHERE mv.post_id = p.id AND mv.device_id = ${deviceParam}) AS my_vote
+            (SELECT mv.value FROM votes mv WHERE mv.post_id = p.id AND mv.device_id = ${deviceParam}) AS my_vote,
+            (SELECT COUNT(*) FROM bookmarks bk WHERE bk.post_id = p.id)::int AS bookmark_count
      FROM posts p
      JOIN locations l ON l.id = p.location_id
      JOIN users u ON u.id = p.user_id
@@ -174,6 +175,8 @@ async function queryPosts(where, params, deviceId) {
       down: r.down_n,
       total: r.up_n + r.down_n,
       confidence: weight > 0 ? r.up_w / weight : null,
+      // How many people have bookmarked this password (the count only, never who).
+      bookmarks: r.bookmark_count,
       score: wilsonLowerBound(r.up_w, weight),
       myVote: r.my_vote,
     };
@@ -181,11 +184,14 @@ async function queryPosts(where, params, deviceId) {
 }
 
 // "rating" sort: Wilson score (time-decayed), then raw thumbs up, then total voters.
+// "bookmarks" sort: most bookmarks first, ties go to the "rating" order.
 function sortPosts(posts, sort) {
+  const byRating = (a, b) => b.score - a.score || b.up - a.up || b.total - a.total || new Date(b.createdAt) - new Date(a.createdAt);
+  if (sort === 'bookmarks') {
+    return [...posts].sort((a, b) => b.bookmarks - a.bookmarks || byRating(a, b));
+  }
   if (sort === 'rating') {
-    return [...posts].sort(
-      (a, b) => b.score - a.score || b.up - a.up || b.total - a.total || new Date(b.createdAt) - new Date(a.createdAt)
-    );
+    return [...posts].sort(byRating);
   }
   return posts;
 }
@@ -698,7 +704,8 @@ router.get(
         takedownRequested: false,
       });
     }
-    const sort = req.query.sort === 'latest' ? 'latest' : 'rating';
+    const sortParam = req.query.sort;
+    const sort = sortParam === 'latest' || sortParam === 'bookmarks' ? sortParam : 'rating';
     const posts = await markBookmarks(
       sortPosts(await queryPosts('p.location_id = $1', [loc.id], req.headers['x-device-id']), sort),
       req.userId
@@ -969,7 +976,6 @@ router.post(
     if (!UUID_RE.test(req.params.id)) throw httpError(404, 'Post not found.');
     const post = (await pool.query('SELECT user_id FROM posts WHERE id = $1', [req.params.id])).rows[0];
     if (!post) throw httpError(404, 'Post not found.');
-    if (post.user_id === req.userId) throw httpError(403, "You can't bookmark your own password.");
     await pool.query(
       'INSERT INTO bookmarks (user_id, post_id) VALUES ($1, $2) ON CONFLICT DO NOTHING',
       [req.userId, req.params.id]
