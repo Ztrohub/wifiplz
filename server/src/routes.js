@@ -1132,7 +1132,10 @@ async function reportList() {
   const { rows } = await pool.query(
     "SELECT r.id, r.reason, r.note, r.created_at, r.read_at, r.status, r.post_id, " +
       "COALESCE(p.ssid, r.snap_ssid) AS ssid, COALESCE(l.name, r.snap_location) AS location_name, " +
-      "COALESCE(u.display_name, r.snap_author) AS author, ru.display_name AS reporter, " +
+      "COALESCE(p.location_id, r.snap_location_id) AS location_id, " +
+      "COALESCE(p.password_enc, r.snap_password_enc) AS password_enc, " +
+      "COALESCE(u.id, r.snap_author_id) AS author_id, COALESCE(u.display_name, r.snap_author) AS author, " +
+      "ru.id AS reporter_id, ru.display_name AS reporter, " +
       "(SELECT COUNT(*) FROM post_reports x WHERE x.post_id = r.post_id AND x.status = 'pending')::int AS pending_for_post " +
       "FROM post_reports r " +
       "LEFT JOIN posts p ON p.id = r.post_id " +
@@ -1147,9 +1150,13 @@ async function reportList() {
     note: r.note,
     createdAt: r.created_at,
     postId: r.post_id,
+    locationId: r.location_id,
     ssid: r.ssid,
     location: r.location_name,
+    password: r.password_enc ? decryptPassword(r.password_enc) : null,
+    authorId: r.author_id,
     author: r.author,
+    reporterId: r.reporter_id,
     reporter: r.reporter || 'Deleted account',
     pendingForPost: r.pending_for_post,
     readAt: r.read_at,
@@ -1175,6 +1182,7 @@ router.post(
     // Keep the reports (greyed out in the admin inbox): save what they were about first.
     await pool.query(
       "UPDATE post_reports r SET snap_ssid = p.ssid, snap_location = l.name, snap_author = u.display_name, " +
+        "snap_location_id = p.location_id, snap_author_id = p.user_id, snap_password_enc = p.password_enc, " +
         "status = 'dismissed', decided_at = now(), read_at = COALESCE(r.read_at, now()) " +
         "FROM posts p JOIN locations l ON l.id = p.location_id JOIN users u ON u.id = p.user_id " +
         "WHERE p.id = $1 AND r.post_id = p.id",
@@ -1249,7 +1257,7 @@ router.post(
 async function userReportList() {
   const { rows } = await pool.query(
     `SELECT r.id, r.reason, r.note, r.created_at, r.read_at, r.status, t.id AS user_id, t.display_name AS reported,
-            t.auth_type, t.banned_at, ru.display_name AS reporter,
+            t.auth_type, t.banned_at, ru.id AS reporter_id, ru.display_name AS reporter,
             (SELECT COUNT(*) FROM user_reports x WHERE x.reported_user_id = t.id AND x.status = 'pending')::int AS pending_for_user
      FROM user_reports r
      JOIN users t ON t.id = r.reported_user_id
@@ -1263,6 +1271,7 @@ async function userReportList() {
     note: r.note,
     createdAt: r.created_at,
     userId: r.user_id,
+    reporterId: r.reporter_id,
     reported: r.reported,
     banned: !!r.banned_at,
     reporter: r.reporter || 'Deleted account',
@@ -1343,7 +1352,7 @@ router.get(
   requireAdmin,
   wrap(async (_req, res) => {
     const { rows } = await pool.query(
-      `SELECT f.id, f.message, f.created_at, f.read_at, u.display_name, u.auth_type
+      `SELECT f.id, f.message, f.created_at, f.read_at, f.user_id, u.display_name, u.auth_type
        FROM feedback f LEFT JOIN users u ON u.id = f.user_id
        ORDER BY f.created_at DESC LIMIT 500`
     );
@@ -1352,6 +1361,7 @@ router.get(
         id: r.id,
         message: r.message,
         createdAt: r.created_at,
+        fromId: r.user_id,
         from: r.display_name || 'Deleted account',
         authType: r.auth_type || null,
         readAt: r.read_at,
@@ -1364,7 +1374,7 @@ async function takedownList() {
   const { rows } = await pool.query(
     `SELECT t.id, t.note, t.owner_confirmed, t.status, t.created_at, t.decided_at, t.read_at,
             l.id AS location_id, l.name AS location_name, l.taken_down_at,
-            u.display_name AS requester
+            u.id AS requester_id, u.display_name AS requester
      FROM takedown_requests t
      JOIN locations l ON l.id = t.location_id
      LEFT JOIN users u ON u.id = t.user_id
@@ -1379,6 +1389,7 @@ async function takedownList() {
     createdAt: r.created_at,
     decidedAt: r.decided_at,
     readAt: r.read_at,
+    requesterId: r.requester_id,
     requester: r.requester || 'Deleted account',
     location: { id: r.location_id, name: r.location_name, takenDown: !!r.taken_down_at },
   }));

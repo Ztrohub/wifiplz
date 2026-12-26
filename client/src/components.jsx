@@ -3,6 +3,7 @@ import { useNativeGoogle, nativeGoogleCredential } from './nativeGoogle.js';
 import PasswordGate from './PasswordGate.jsx';
 import { Link, NavLink } from 'react-router-dom';
 import ReportModal, { REPORT_REASONS } from './ReportModal.jsx';
+import Portal from './Portal.jsx';
 import { QRCodeSVG } from 'qrcode.react';
 import { api, GOOGLE_CLIENT_ID } from './api.js';
 import { useAuth, useToast } from './state.jsx';
@@ -53,15 +54,17 @@ export function Modal({ open, onClose, title, children, wide }) {
   }, [open, onClose]);
   if (!open) return null;
   return (
-    <div className="overlay" onClick={onClose}>
-      <div className={`modal pop-in ${wide ? 'wide' : ''}`} onClick={(e) => e.stopPropagation()}>
-        <div className="modal-head">
-          <h3>{title}</h3>
-          <button className="icon-btn" onClick={onClose} aria-label="Close">✕</button>
+    <Portal>
+      <div className="overlay" onClick={onClose}>
+        <div className={`modal pop-in ${wide ? 'wide' : ''}`} onClick={(e) => e.stopPropagation()}>
+          <div className="modal-head">
+            <h3>{title}</h3>
+            <button className="icon-btn" onClick={onClose} aria-label="Close">✕</button>
+          </div>
+          {children}
         </div>
-        {children}
       </div>
-    </div>
+    </Portal>
   );
 }
 

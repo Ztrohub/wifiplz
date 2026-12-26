@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useLocation as useRouteLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../api.js';
 import { PostCard } from '../components.jsx';
 import AddressModal from '../AddressModal.jsx';
@@ -10,6 +10,8 @@ import { useAuth, useToast } from '../state.jsx';
 
 export default function Location() {
   const { id } = useParams();
+  const routeLocation = useRouteLocation();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const sortParam = searchParams.get('sort');
   const sort = sortParam === 'latest' || sortParam === 'bookmarks' ? sortParam : 'rating';
@@ -63,7 +65,11 @@ export default function Location() {
 
   return (
     <div className="page location">
-      <Link to="/" className="back link">← Back to hotspots</Link>
+      {routeLocation.state?.back ? (
+        <button type="button" className="back link" onClick={() => navigate(-1)}>← Back to admin</button>
+      ) : (
+        <Link to="/" className="back link">← Back to hotspots</Link>
+      )}
 
       {error && (
         <div className="card empty">

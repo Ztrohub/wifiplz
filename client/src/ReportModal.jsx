@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { api } from './api.js';
 import { useToast } from './state.jsx';
+import Portal from './Portal.jsx';
 
 export const REPORT_REASONS = ['Wrong password', 'Offensive or harmful', 'Spam or fake', 'Place should not be shared', 'Other'];
 export const USER_REPORT_REASONS = ['Spam or scam', 'Harassment', 'Fake account', 'Shares private or harmful content', 'Other'];
@@ -30,28 +31,30 @@ export default function ReportModal({ endpoint, title, reasons, onClose }) {
   };
 
   return (
-    <div className="overlay" onClick={onClose}>
-      <form className="dialog pop-in report-dialog" onClick={(e) => e.stopPropagation()} onSubmit={submit}>
-        <div className="dialog-icon">🚩</div>
-        <h2>{title}</h2>
-        <p className="small muted">Why should an admin look at this?</p>
-        <div className="report-reasons" role="radiogroup">
-          {reasons.map((r) => (
-            <label key={r} className="report-option">
-              <input type="radio" name="report-reason" value={r} checked={reason === r} onChange={() => setReason(r)} />
-              <span>{r}</span>
-            </label>
-          ))}
-        </div>
-        <label className="small report-note">
-          Details (optional)
-          <textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} rows={3} />
-        </label>
-        <div className="dialog-actions">
-          <button type="button" className="btn ghost" onClick={onClose}>Cancel</button>
-          <button className="btn primary" disabled={busy}>{busy ? 'Sending…' : 'Send report'}</button>
-        </div>
-      </form>
-    </div>
+    <Portal>
+      <div className="overlay" onClick={onClose}>
+        <form className="dialog pop-in report-dialog" onClick={(e) => e.stopPropagation()} onSubmit={submit}>
+          <div className="dialog-icon">🚩</div>
+          <h2>{title}</h2>
+          <p className="small muted">Why should an admin look at this?</p>
+          <div className="report-reasons" role="radiogroup">
+            {reasons.map((r) => (
+              <label key={r} className="report-option">
+                <input type="radio" name="report-reason" value={r} checked={reason === r} onChange={() => setReason(r)} />
+                <span>{r}</span>
+              </label>
+            ))}
+          </div>
+          <label className="small report-note">
+            Details (optional)
+            <textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} rows={3} />
+          </label>
+          <div className="dialog-actions">
+            <button type="button" className="btn ghost" onClick={onClose}>Cancel</button>
+            <button className="btn primary" disabled={busy}>{busy ? 'Sending…' : 'Send report'}</button>
+          </div>
+        </form>
+      </div>
+    </Portal>
   );
 }

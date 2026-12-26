@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation as useRouteLocation, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api.js';
 import { useAuth, useToast } from '../state.jsx';
 import { useTour } from '../tour.jsx';
@@ -54,6 +54,8 @@ function RegionEditor({ region, onSaved }) {
 
 export default function Profile() {
   const { id } = useParams();
+  const routeLocation = useRouteLocation();
+  const navigate = useNavigate();
   const { me, refresh } = useAuth();
   const { toast, celebrate } = useToast();
   const googleLogin = useGoogleLogin();
@@ -202,6 +204,9 @@ export default function Profile() {
 
   return (
     <div className="page profile">
+      {routeLocation.state?.back && (
+        <button type="button" className="btn ghost small back-btn" onClick={() => navigate(-1)}>← Back to admin</button>
+      )}
       <section className="card profile-head">
         <div className="profile-top">
           <Avatar name={profile.user.displayName} url={profile.user.avatarUrl} size={84} />

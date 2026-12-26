@@ -7,6 +7,7 @@ import { timeAgo } from '../components.jsx';
 const STATUS_LABEL = { pending: 'Pending', accepted: 'Taken down', rejected: 'Rejected' };
 
 // Unread items first, oldest first. Read items go below, newest first, and are greyed out.
+// The same rule is used in every section.
 function sortInbox(items) {
   if (!items) return items;
   const unread = items.filter((i) => !i.readAt).sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
@@ -15,6 +16,51 @@ function sortInbox(items) {
 }
 
 const unreadOf = (items) => (items || []).filter((i) => !i.readAt).length;
+
+// Links from the admin panel carry state.back, so the target page can offer a Back button.
+const fromAdmin = { back: true };
+
+// A small clickable pill that opens a player's profile.
+function UserPill({ id, role, name }) {
+  const label = (
+    <>
+      {role}: <strong>{name}</strong>
+    </>
+  );
+  return id ? (
+    <Link className="admin-pill" to={`/user/${id}`} state={fromAdmin}>{label}</Link>
+  ) : (
+    <span className="admin-pill">{label}</span>
+  );
+}
+
+// One card layout for every admin list: title, details, pills, note, and actions.
+function InboxCard({ item, title, titleTo, details, pills, note, actions, onRead }) {
+  return (
+    <article className={`card admin-item${item.readAt ? ' inbox-read' : ''}`}>
+      <header className="admin-item-head">
+        <div className="inbox-title">
+          {titleTo ? (
+            <Link className="location-name-link" to={titleTo} state={fromAdmin}>{title}</Link>
+          ) : (
+            <strong>{title}</strong>
+          )}
+          <span className="small muted">{timeAgo(item.createdAt)}</span>
+        </div>
+        {item.readAt && <span className="read-badge">✓ Sudah dibaca</span>}
+      </header>
+      {details}
+      <div className="pill-row">{pills}</div>
+      {note && <blockquote className="takedown-note">{note}</blockquote>}
+      <div className="manage-row">
+        {actions}
+        {!item.readAt && (
+          <button className="btn ghost small" onClick={onRead}>✓ Mark as read</button>
+        )}
+      </div>
+    </article>
+  );
+}
 
 export default function Admin() {
   const { me } = useAuth();
@@ -160,11 +206,6 @@ export default function Admin() {
     </div>
   );
 
-  const markOneButton = (item, kind, setList) =>
-    !item.readAt && (
-      <button className="btn ghost small" onClick={() => markRead(kind, item.id, setList)}>✓ Mark as read</button>
-    );
-
   const takedownSorted = sortInbox(takedowns);
   const feedbackSorted = sortInbox(feedback);
   const reportsSorted = sortInbox(reports);
@@ -173,13 +214,10 @@ export default function Admin() {
   return (
     <div className="page admin">
       <h1 className="page-title">Admin</h1>
-      <div className="toolbar">
-        <div className="segmented three" role="tablist">
-          <span className="seg-indicator" style={{ transform: `translateX(${{ takedowns: 0, feedback: 100, reports: 200 }[tab]}%)` }} />
-          <button className={tab === 'takedowns' ? 'on' : ''} onClick={() => setTab('takedowns')}>🚫 Takedowns</button>
-          <button className={tab === 'feedback' ? 'on' : ''} onClick={() => setTab('feedback')}>💌 Feedback</button>
-          <button className={tab === 'reports' ? 'on' : ''} onClick={() => setTab('reports')}>🚩 Reports</button>
-        </div>
+      <div className="admin-tabs" role="tablist">
+        <button className={tab === 'takedowns' ? 'on' : ''} onClick={() => setTab('takedowns')}>🚫 Takedowns</button>
+        <button className={tab === 'feedback' ? 'on' : ''} onClick={() => setTab('feedback')}>💌 Feedback</button>
+        <button className={tab === 'reports' ? 'on' : ''} onClick={() => setTab('reports')}>🚩 Reports</button>
       </div>
 
       {error && <div className="card empty"><p className="error">{error}</p></div>}
@@ -192,36 +230,35 @@ export default function Admin() {
             <div className="card empty"><div className="big-emoji">🎉</div><h3>No takedown requests</h3></div>
           )}
           {takedownSorted?.map((t) => (
-            <article key={t.id} className={`card admin-item${t.readAt ? ' inbox-read' : ''}`}>
-              <header className="admin-item-head">
-                <div>
-                  <Link className="location-name-link" to={`/location/${t.location.id}`}>{t.location.name}</Link>
-                  <p className="small muted">Requested by {t.requester} · {timeAgo(t.createdAt)}</p>
-                </div>
-                <span className={`verdict ${t.status === 'accepted' ? 'bad' : t.status === 'rejected' ? 'good' : ''}`}>
-                  {STATUS_LABEL[t.status]}
-                </span>
-              </header>
-              <p className="small muted">{t.ownerConfirmed ? '✔ Requester confirmed ownership' : '⚠ Ownership not confirmed'}</p>
-              <blockquote className="takedown-note">{t.note}</blockquote>
-              <div className="manage-row">
-                {t.status === 'pending' && (
+            <InboxCard
+              key={t.id}
+              item={t}
+              title={t.location.name}
+              titleTo={`/location/${t.location.id}`}
+              details={
+                <p className="small muted">
+                  {STATUS_LABEL[t.status]} · {t.ownerConfirmed ? '✔ Requester confirmed ownership' : '⚠ Ownership not confirmed'}
+                </p>
+              }
+              pills={<UserPill id={t.requesterId} role="Requested by" name={t.requester} />}
+              note={t.note}
+              onRead={() => markRead('takedowns', t.id, setTakedowns)}
+              actions={
+                t.status === 'pending' && (
                   <>
                     <button className="btn ghost small" disabled={busy === t.id} onClick={() => decide(t, 'reject')}>Reject takedown</button>
                     <button className="btn danger small" disabled={busy === t.id} onClick={() => askAccept(t)}>Accept takedown</button>
                   </>
-                )}
-                {markOneButton(t, 'takedowns', setTakedowns)}
-              </div>
-            </article>
+                )
+              }
+            />
           ))}
         </div>
       )}
 
       {tab === 'reports' && (
         <div className="post-list">
-          <div className="segmented" role="tablist">
-            <span className="seg-indicator" style={{ transform: `translateX(${reportKind === 'posts' ? 0 : 100}%)` }} />
+          <div className="admin-tabs" role="tablist">
             <button className={reportKind === 'posts' ? 'on' : ''} onClick={() => setReportKind('posts')}>📝 Passwords</button>
             <button className={reportKind === 'accounts' ? 'on' : ''} onClick={() => setReportKind('accounts')}>👤 Accounts</button>
           </div>
@@ -233,27 +270,37 @@ export default function Admin() {
                 <div className="card empty"><div className="big-emoji">✅</div><h3>No password reports</h3></div>
               )}
               {reportsSorted?.map((r) => (
-                <article key={r.id} className={`card takedown-card${r.readAt ? ' inbox-read' : ''}`}>
-                  <div className="row-between wrap">
-                    <strong>{r.reason}</strong>
-                    <span className="muted small">{timeAgo(r.createdAt)}</span>
-                  </div>
-                  <p className="small"><strong>{r.ssid}</strong> at {r.location}</p>
-                  <p className="small">
-                    Reported player: <strong>{r.author}</strong> · Reported by: <strong>{r.reporter}</strong>
-                    {r.pendingForPost > 1 ? ` · ${r.pendingForPost} reports on this password` : ''}
-                  </p>
-                  {r.note && <blockquote className="takedown-note">{r.note}</blockquote>}
-                  <div className="takedown-actions">
-                    {r.status === 'pending' && (
+                <InboxCard
+                  key={r.id}
+                  item={r}
+                  title={r.reason}
+                  titleTo={r.postId && r.locationId ? `/location/${r.locationId}` : null}
+                  details={
+                    <div className="report-facts small">
+                      <p><strong>Location:</strong> {r.location || '—'}</p>
+                      <p><strong>SSID:</strong> {r.ssid || '—'}</p>
+                      <p><strong>Password:</strong> {r.password ? <code>{r.password}</code> : <span className="muted">not kept (post deleted before this was saved)</span>}</p>
+                      {!r.postId && <p className="muted">The password has been deleted.</p>}
+                      {r.pendingForPost > 1 && <p className="muted">{r.pendingForPost} reports on this password</p>}
+                    </div>
+                  }
+                  pills={
+                    <>
+                      <UserPill id={r.authorId} role="Reported player" name={r.author} />
+                      <UserPill id={r.reporterId} role="Reported by" name={r.reporter} />
+                    </>
+                  }
+                  note={r.note}
+                  onRead={() => markRead('post-reports', r.id, setReports)}
+                  actions={
+                    r.status === 'pending' && (
                       <>
                         <button className="btn ghost small" disabled={busy === r.id} onClick={() => decideReport(r, 'dismiss')}>Dismiss</button>
                         <button className="btn danger small" disabled={busy === r.id} onClick={() => askDeleteReport(r)}>Delete password</button>
                       </>
-                    )}
-                    {markOneButton(r, 'post-reports', setReports)}
-                  </div>
-                </article>
+                    )
+                  }
+                />
               ))}
             </>
           )}
@@ -265,26 +312,33 @@ export default function Admin() {
                 <div className="card empty"><div className="big-emoji">✅</div><h3>No account reports</h3></div>
               )}
               {userReportsSorted?.map((r) => (
-                <article key={r.id} className={`card takedown-card${r.readAt ? ' inbox-read' : ''}`}>
-                  <div className="row-between wrap">
-                    <strong>{r.reason}</strong>
-                    <span className="muted small">{timeAgo(r.createdAt)}</span>
-                  </div>
-                  <p className="small">
-                    Reported player: <strong>{r.reported}</strong>{r.banned ? ' (banned)' : ''} · Reported by: <strong>{r.reporter}</strong>
-                    {r.pendingForUser > 1 ? ` · ${r.pendingForUser} reports on this player` : ''}
-                  </p>
-                  {r.note && <blockquote className="takedown-note">{r.note}</blockquote>}
-                  <div className="takedown-actions">
-                    {r.status === 'pending' && (
+                <InboxCard
+                  key={r.id}
+                  item={r}
+                  title={r.reason}
+                  details={
+                    <p className="small muted">
+                      {r.banned ? 'Player is banned' : 'Player is active'}
+                      {r.pendingForUser > 1 ? ` · ${r.pendingForUser} reports on this player` : ''}
+                    </p>
+                  }
+                  pills={
+                    <>
+                      <UserPill id={r.userId} role="Reported player" name={r.reported} />
+                      <UserPill id={r.reporterId} role="Reported by" name={r.reporter} />
+                    </>
+                  }
+                  note={r.note}
+                  onRead={() => markRead('user-reports', r.id, setUserReports)}
+                  actions={
+                    r.status === 'pending' && (
                       <>
                         <button className="btn ghost small" disabled={busy === r.id} onClick={() => decideUserReport(r, 'dismiss')}>Dismiss</button>
                         {!r.banned && <button className="btn danger small" disabled={busy === r.id} onClick={() => askBanUser(r)}>Ban player</button>}
                       </>
-                    )}
-                    {markOneButton(r, 'user-reports', setUserReports)}
-                  </div>
-                </article>
+                    )
+                  }
+                />
               ))}
             </>
           )}
@@ -299,14 +353,14 @@ export default function Admin() {
             <div className="card empty"><div className="big-emoji">📭</div><h3>No feedback yet</h3></div>
           )}
           {feedbackSorted?.map((f) => (
-            <article key={f.id} className={`card admin-item${f.readAt ? ' inbox-read' : ''}`}>
-              <header className="admin-item-head">
-                <strong>{f.from}</strong>
-                <span className="small muted">{timeAgo(f.createdAt)}</span>
-              </header>
-              <p className="feedback-text">{f.message}</p>
-              <div className="manage-row">{markOneButton(f, 'feedback', setFeedback)}</div>
-            </article>
+            <InboxCard
+              key={f.id}
+              item={f}
+              title="Feedback"
+              pills={<UserPill id={f.fromId} role="From" name={f.from} />}
+              note={f.message}
+              onRead={() => markRead('feedback', f.id, setFeedback)}
+            />
           ))}
         </div>
       )}

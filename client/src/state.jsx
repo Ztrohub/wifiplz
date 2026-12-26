@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { api, clearToken, getDeviceId, getToken, setToken } from './api.js';
 import { nativeGoogleSignOut } from './nativeGoogle.js';
+import Portal from './Portal.jsx';
 
 /* ============================ AUTH ============================ */
 const AuthContext = createContext(null);
@@ -120,6 +121,7 @@ export function ToastProvider({ children }) {
         ))}
       </div>
       {dialog && (
+        <Portal>
         <div className="overlay" onClick={() => setDialog(null)}>
           <div className="dialog pop-in" onClick={(e) => e.stopPropagation()}>
             <div className="dialog-icon bounce">{dialog.icon || '🎮'}</div>
@@ -151,6 +153,7 @@ export function ToastProvider({ children }) {
             </div>
           </div>
         </div>
+        </Portal>
       )}
     </ToastContext.Provider>
   );
