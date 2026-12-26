@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { fileURLToPath } from 'node:url';
 import jwt from 'jsonwebtoken';
 import { OAuth2Client } from 'google-auth-library';
 import { pool } from './db.js';
@@ -39,6 +40,15 @@ const jwtSecret = () => process.env.JWT_SECRET || process.env.APP_SECRET || 'dev
 const issueToken = (userId) => jwt.sign({ sub: userId }, jwtSecret(), { expiresIn: '365d' });
 
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+
+// Test download of the latest debug APK. Only works when APK_DOWNLOAD_TOKEN is set in server/.env and
+// the link carries that exact token. Remove the token to switch it off.
+const APK_FILE = fileURLToPath(new URL('../../builds/WifiPlz-debug.apk', import.meta.url));
+router.get('/dl/:token', (req, res) => {
+  const token = process.env.APK_DOWNLOAD_TOKEN;
+  if (!token || req.params.token !== token) return res.status(404).end();
+  res.download(APK_FILE, 'WifiPlz-debug.apk');
+});
 
 // Google profile photos, served from this API so the share card can draw them (a canvas needs CORS).
 // Only https links on googleusercontent.com are fetched.
