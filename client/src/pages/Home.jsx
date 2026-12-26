@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, GOOGLE_CLIENT_ID } from '../api.js';
+import { publicGet, cachedValue } from '../cache.js';
 import LocationLabels from '../LocationLabels.jsx';
 import { isPasswordUnlocked } from '../ads.js';
 import UseMyLocation from '../UseMyLocation.jsx';
@@ -52,7 +53,12 @@ export default function Home() {
 
   // Popular spots (follow the region filter)
   useEffect(() => {
-    api(`/locations/popular${regionQs ? `?${regionQs}` : ''}`).then((d) => setPopular(d.locations)).catch(() => setPopular([]));
+    const key = ['popular', regionQs];
+    const cached = cachedValue(key);
+    if (cached) setPopular(cached.locations);
+    publicGet(`/locations/popular${regionQs ? `?${regionQs}` : ''}`, key)
+      .then((d) => setPopular(d.locations))
+      .catch(() => !cached && setPopular([]));
   }, [regionQs]);
 
   // First visit: ask for the default region once (skip is remembered on this device).
@@ -89,9 +95,12 @@ export default function Home() {
       return;
     }
     const t = setTimeout(() => {
-      api(`/locations/search?q=${encodeURIComponent(q)}${regionQs ? `&${regionQs}` : ''}`)
+      const key = ['search', q, regionQs];
+      const cached = cachedValue(key);
+      if (cached) setResults(cached.locations);
+      publicGet(`/locations/search?q=${encodeURIComponent(q)}${regionQs ? `&${regionQs}` : ''}`, key)
         .then((d) => setResults(d.locations))
-        .catch(() => setResults([]));
+        .catch(() => !cached && setResults([]));
     }, 280);
     return () => clearTimeout(t);
   }, [query, regionQs]);

@@ -1,17 +1,9 @@
 import { useEffect, useState } from 'react';
-import { api } from './api.js';
+import { publicGet, cachedValue } from './cache.js';
 
-// Country list is the same for everyone, so it is fetched once.
-let countriesPromise = null;
-const loadCountries = () => {
-  if (!countriesPromise) {
-    countriesPromise = api('/geo/countries', { auth: false }).then((d) => d.countries);
-    countriesPromise.catch(() => {
-      countriesPromise = null;
-    });
-  }
-  return countriesPromise;
-};
+// Geo lists are the same for everyone and change rarely: kept on the device for a day.
+const GEO_STALE = 24 * 60 * 60 * 1000;
+const loadCountries = () => publicGet('/geo/countries', ['geo', 'countries'], GEO_STALE).then((d) => d.countries);
 
 const toId = (v) => (v ? Number(v) : null);
 
@@ -24,15 +16,20 @@ export default function RegionPicker({ value = {}, onChange, allowAny = false, d
   const [cities, setCities] = useState([]);
 
   useEffect(() => {
-    loadCountries().then(setCountries).catch(() => setCountries([]));
+    const cached = cachedValue(['geo', 'countries']);
+    if (cached) setCountries(cached.countries);
+    loadCountries().then(setCountries).catch(() => !cached && setCountries([]));
   }, []);
 
   useEffect(() => {
     if (!value.countryId) return setStates([]);
     let live = true;
-    api(`/geo/countries/${value.countryId}/states`, { auth: false })
+    const key = ['geo', 'states', value.countryId];
+    const cached = cachedValue(key);
+    if (cached) setStates(cached.states);
+    publicGet(`/geo/countries/${value.countryId}/states`, key, GEO_STALE)
       .then((d) => live && setStates(d.states))
-      .catch(() => live && setStates([]));
+      .catch(() => live && !cached && setStates([]));
     return () => {
       live = false;
     };
@@ -41,9 +38,12 @@ export default function RegionPicker({ value = {}, onChange, allowAny = false, d
   useEffect(() => {
     if (!value.stateId) return setCities([]);
     let live = true;
-    api(`/geo/states/${value.stateId}/cities`, { auth: false })
+    const key = ['geo', 'cities', value.stateId];
+    const cached = cachedValue(key);
+    if (cached) setCities(cached.cities);
+    publicGet(`/geo/states/${value.stateId}/cities`, key, GEO_STALE)
       .then((d) => live && setCities(d.cities))
-      .catch(() => live && setCities([]));
+      .catch(() => live && !cached && setCities([]));
     return () => {
       live = false;
     };

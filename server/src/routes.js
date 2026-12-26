@@ -18,6 +18,20 @@ import {
 } from './lib.js';
 
 const router = Router();
+
+// Cache rules for CDNs and browsers. By default every API response is private: it can depend on the signed-in
+// user, the device (votes, bookmarks) or a takedown, so no shared cache may store it.
+// Only the public lists below opt in, and they never include per-user fields or device data.
+router.use((_req, res, next) => {
+  res.set('Cache-Control', 'private, no-store');
+  next();
+});
+const publicCache = (value) => (_req, res, next) => {
+  res.set('Cache-Control', value);
+  next();
+};
+const CACHE_GEO = 'public, max-age=0, s-maxage=86400, stale-while-revalidate=86400';
+const CACHE_LIST = 'public, max-age=0, s-maxage=60, stale-while-revalidate=300';
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DEVICE_RE = /^[\w-]{8,80}$/;
 
@@ -409,6 +423,7 @@ function regionFilterSql(query, params, alias = 'l') {
 
 router.get(
   '/geo/countries',
+  publicCache(CACHE_GEO),
   wrap(async (_req, res) => {
     const { rows } = await pool.query('SELECT id, name, iso2 FROM geo_countries ORDER BY name');
     res.json({ countries: rows });
@@ -417,6 +432,7 @@ router.get(
 
 router.get(
   '/geo/countries/:id/states',
+  publicCache(CACHE_GEO),
   wrap(async (req, res) => {
     const { rows } = await pool.query('SELECT id, name FROM geo_states WHERE country_id = $1 ORDER BY name', [Number(req.params.id) || 0]);
     res.json({ states: rows });
@@ -425,6 +441,7 @@ router.get(
 
 router.get(
   '/geo/states/:id/cities',
+  publicCache(CACHE_GEO),
   wrap(async (req, res) => {
     const { rows } = await pool.query('SELECT id, name FROM geo_cities WHERE state_id = $1 ORDER BY name', [Number(req.params.id) || 0]);
     res.json({ cities: rows });
@@ -538,6 +555,7 @@ async function attachLabels(rows) {
 
 router.get(
   '/locations/popular',
+  publicCache(CACHE_LIST),
   wrap(async (req, res) => {
     const params = [];
     const filter = regionFilterSql(req.query, params);
@@ -560,6 +578,7 @@ router.get(
 
 router.get(
   '/locations/search',
+  publicCache(CACHE_LIST),
   wrap(async (req, res) => {
     const q = String(req.query.q || '').trim().slice(0, 80);
     if (!q) return res.json({ locations: [] });
@@ -582,6 +601,7 @@ router.get(
 // "Did you mean ...?" suggestions for a location name typed in the post form.
 router.get(
   '/locations/similar',
+  publicCache(CACHE_LIST),
   wrap(async (req, res) => {
     const name = String(req.query.name || '').trim();
     if (name.length < 2) return res.json({ locations: [] });
