@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useNativeGoogle, nativeGoogleCredential } from './nativeGoogle.js';
 import PasswordGate from './PasswordGate.jsx';
 import { Link, NavLink } from 'react-router-dom';
 import { QRCodeSVG } from 'qrcode.react';
@@ -98,9 +99,10 @@ export function Avatar({ name = '?', url, size = 40 }) {
 export function GoogleSignInButton({ onCredential, text = 'signin_with' }) {
   const ref = useRef(null);
   const { toast } = useToast();
+  const native = useNativeGoogle();
 
   useEffect(() => {
-    if (!GOOGLE_CLIENT_ID || !ref.current) return;
+    if (native || !GOOGLE_CLIENT_ID || !ref.current) return;
     let cancelled = false;
     const init = () => {
       if (cancelled || !window.google?.accounts?.id) return;
@@ -128,10 +130,27 @@ export function GoogleSignInButton({ onCredential, text = 'signin_with' }) {
     return () => {
       cancelled = true;
     };
-  }, [onCredential, text, toast]);
+  }, [onCredential, text, toast, native]);
 
   if (!GOOGLE_CLIENT_ID) {
     return <button className="btn ghost small" disabled title="Set VITE_GOOGLE_CLIENT_ID to enable">Google login not configured</button>;
+  }
+  if (native) {
+    // Inside the APK the Google account picker is the native Android one.
+    return (
+      <button
+        className="btn primary google-native"
+        onClick={async () => {
+          try {
+            onCredential(await nativeGoogleCredential());
+          } catch (err) {
+            toast({ type: 'error', title: 'Google sign-in', message: err.message });
+          }
+        }}
+      >
+        Continue with Google
+      </button>
+    );
   }
   return <div ref={ref} className="google-btn" />;
 }
