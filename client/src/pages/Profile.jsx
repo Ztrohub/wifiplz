@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { api } from '../api.js';
 import { useAuth, useToast } from '../state.jsx';
 import { useTour } from '../tour.jsx';
-import { Avatar, GoogleSignInButton, LevelBadge, PostCard, XPBar, timeAgo, useGoogleLogin } from '../components.jsx';
+import { Avatar, GoogleSignInButton, LevelBadge, Modal, PostCard, XPBar, timeAgo, useGoogleLogin } from '../components.jsx';
 import EditPostModal from '../EditPostModal.jsx';
 import RegionPicker, { regionText } from '../RegionPicker.jsx';
 import { ProfileShareModal } from '../ProfileShare.jsx';
@@ -237,15 +237,18 @@ export default function Profile() {
 
           {isOwn && (
             isGoogle ? (
-              editing ? (
-                <form className="name-edit pop-in" onSubmit={saveName}>
-                  <input value={name} onChange={(e) => setName(e.target.value)} maxLength={24} minLength={2} autoFocus aria-label="Display name" />
-                  <button className="btn primary small" disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>
-                  <button type="button" className="btn ghost small" onClick={() => { setEditing(false); setName(me.user.displayName); }}>Cancel</button>
-                </form>
-              ) : (
+              <>
                 <button className="btn ghost small" onClick={() => setEditing(true)}>✏️ Change name</button>
-              )
+                <Modal open={editing} onClose={() => { setEditing(false); setName(me.user.displayName); }} title="Change your name">
+                  <form className="name-edit" onSubmit={saveName}>
+                    <input value={name} onChange={(e) => setName(e.target.value)} maxLength={24} minLength={2} autoFocus aria-label="Display name" />
+                    <div className="dialog-actions">
+                      <button type="button" className="btn ghost" onClick={() => { setEditing(false); setName(me.user.displayName); }}>Cancel</button>
+                      <button className="btn primary" disabled={saving}>{saving ? 'Saving…' : 'Save name'}</button>
+                    </div>
+                  </form>
+                </Modal>
+              </>
             ) : (
               <div className="guest-box">
                 <p className="small">Guest names are random. Sign in with Google to keep your history and choose a name.</p>
