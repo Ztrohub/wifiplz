@@ -115,9 +115,9 @@ export default function Home() {
       icon: '🎮',
       title: `Welcome, ${me.user.displayName}!`,
       message: 'We gave you a random player name. Browse hotspots, copy passwords, and vote on what works. Sign in with Google to keep your history.',
-      confirm: 'Play now',
+      confirm: 'Start playing',
       // Left button: connect Google. The Google sign-in button is on the profile page.
-      secondary: GOOGLE_CLIENT_ID ? '🔐 Connect Google' : null,
+      secondary: GOOGLE_CLIENT_ID ? 'Sign in with Google' : null,
       onSecondary: () => navigate('/me'),
       onConfirm: null,
     });
