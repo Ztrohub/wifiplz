@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { api } from '../api.js';
+import { api, TURNSTILE_SITE_KEY } from '../api.js';
 import { useAuth, useToast } from '../state.jsx';
 import RegionPicker, { regionText } from '../RegionPicker.jsx';
 
@@ -38,6 +38,35 @@ export default function NewPost() {
   const [shake, setShake] = useState(false);
   const [errors, setErrors] = useState({});
   const formRef = useRef(null);
+  const turnstileRef = useRef(null);
+  const [turnstileToken, setTurnstileToken] = useState('');
+  useEffect(() => {
+    if (!TURNSTILE_SITE_KEY) return undefined;
+    let widgetId = null;
+    const render = () => {
+      if (!window.turnstile || !turnstileRef.current || widgetId !== null) return;
+      widgetId = window.turnstile.render(turnstileRef.current, {
+        sitekey: TURNSTILE_SITE_KEY,
+        callback: (token) => setTurnstileToken(token),
+        'expired-callback': () => setTurnstileToken(''),
+        'error-callback': () => setTurnstileToken(''),
+      });
+    };
+    if (window.turnstile) {
+      render();
+    } else {
+      let script = document.querySelector('script[data-turnstile]');
+      if (!script) {
+        script = document.createElement('script');
+        script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+        script.async = true;
+        script.dataset.turnstile = '1';
+        document.head.appendChild(script);
+      }
+      script.addEventListener('load', render);
+    }
+    return undefined;
+  }, []);
 
   // Live search of existing locations
   useEffect(() => {
@@ -111,12 +140,16 @@ export default function NewPost() {
     if (!password) next.password = 'Password is required.';
     if (Object.keys(next).length) return failValidation(next, 'Fill in the highlighted fields.');
 
+    if (TURNSTILE_SITE_KEY && !turnstileToken) {
+      toast({ type: 'error', title: 'Security check', message: 'Please complete the security check first.' });
+      return;
+    }
     setSubmitting(true);
     try {
       // Address and region go together: a changed address or region becomes one correction suggestion.
       const res = await api('/posts', {
         method: 'POST',
-        body: { locationId, locationName: locationName.trim(), address: address.trim(), ssid: ssid.trim(), password, region: region.countryId ? region : null },
+        body: { locationId, locationName: locationName.trim(), address: address.trim(), ssid: ssid.trim(), password, region: region.countryId ? region : null, turnstileToken },
       });
       toast({ type: 'success', title: 'Password shared!', message: `+10 EXP for posting. Thanks for sharing at ${res.locationName}.`, icon: '🎉' });
       burst();
@@ -254,6 +287,7 @@ export default function NewPost() {
           {errors.password && <small className="error">{errors.password}</small>}
         </label>
 
+        {TURNSTILE_SITE_KEY && <div ref={turnstileRef} className="turnstile-box" />}
         <button className="btn primary big full" type="submit" disabled={submitting}>
           {submitting ? 'Posting…' : '🚀 Share password'}
         </button>

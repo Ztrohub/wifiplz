@@ -145,10 +145,40 @@ async function levelsFor(userIds) {
   return levels;
 }
 
+// Posts from banned users are hidden from everyone except their author. Votes they cast do not count.
+const REPORT_REASONS = ['Wrong password', 'Offensive or harmful', 'Spam or fake', 'Place should not be shared', 'Other'];
+
+// Rate limit for sharing: at most POST_LIMIT_PER_HOUR new passwords per account per hour (kept in memory).
+const POST_LIMIT_PER_HOUR = Number(process.env.POST_LIMIT_PER_HOUR) || 10;
+const postTimes = new Map();
+function checkPostRate(userId) {
+  const now = Date.now();
+  const recent = (postTimes.get(userId) || []).filter((t) => now - t < 3600000);
+  if (recent.length >= POST_LIMIT_PER_HOUR) {
+    throw httpError(429, 'You shared many passwords in a short time. Please wait a while before sharing again.');
+  }
+  recent.push(now);
+  postTimes.set(userId, recent);
+}
+
+// Cloudflare Turnstile (anti-bot check). Skipped when TURNSTILE_SECRET_KEY is not set, for local development.
+async function verifyTurnstile(req) {
+  const secret = process.env.TURNSTILE_SECRET_KEY;
+  if (!secret) return;
+  const token = String(req.body?.turnstileToken || '');
+  if (!token) throw httpError(400, 'Please complete the security check.');
+  const form = new URLSearchParams({ secret, response: token });
+  if (req.ip) form.set('remoteip', req.ip);
+  const res = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', body: form });
+  const data = await res.json().catch(() => ({}));
+  if (!data.success) throw httpError(400, 'The security check failed. Please try again.');
+}
+
 // ---------- Posts ----------
 // Shared query for every list of posts. `where` is trusted SQL, values go in `params`.
-async function queryPosts(where, params, deviceId) {
+async function queryPosts(where, params, deviceId, viewerId = null) {
   const deviceParam = `$${params.length + 1}`;
+  const viewerParam = `$${params.length + 2}`;
   const { rows } = await pool.query(
     `SELECT p.id, p.ssid, p.password_enc, p.address, p.created_at, p.user_id,
             l.id AS location_id, l.name AS location_name, ${TOP_ADDRESS('l')} AS location_address,
@@ -163,10 +193,11 @@ async function queryPosts(where, params, deviceId) {
      JOIN locations l ON l.id = p.location_id
      JOIN users u ON u.id = p.user_id
      LEFT JOIN votes v ON v.post_id = p.id
-     WHERE (${where}) AND l.taken_down_at IS NULL
+       AND NOT COALESCE((SELECT vb.banned_at IS NOT NULL FROM users vb WHERE vb.id = v.user_id), false)
+     WHERE (${where}) AND l.taken_down_at IS NULL AND (u.banned_at IS NULL OR p.user_id = ${viewerParam})
      GROUP BY p.id, l.id, u.id
      ORDER BY p.created_at DESC`,
-    [...params, deviceId || '']
+    [...params, deviceId || '', viewerId]
   );
   const levels = await levelsFor(rows.map((r) => r.user_id));
   return rows.map((r) => {
@@ -370,7 +401,7 @@ router.get(
   '/me/posts',
   auth(true),
   wrap(async (req, res) => {
-    const posts = await queryPosts('p.user_id = $1', [req.userId], req.headers['x-device-id']);
+    const posts = await queryPosts('p.user_id = $1', [req.userId], req.headers['x-device-id'], req.userId);
     res.json({ posts });
   })
 );
@@ -565,6 +596,7 @@ router.get(
               COUNT(v.id)::int AS votes
        FROM locations l
        JOIN posts p ON p.location_id = l.id
+       JOIN users pu ON pu.id = p.user_id AND pu.banned_at IS NULL
        LEFT JOIN votes v ON v.post_id = p.id
        WHERE l.taken_down_at IS NULL${filter}
        GROUP BY l.id
@@ -587,7 +619,7 @@ router.get(
     const filter = regionFilterSql(req.query, params);
     const { rows } = await pool.query(
       `SELECT l.id, l.name, ${TOP_ADDRESS('l')} AS address, ${REGION_NAMES('l')},
-              (SELECT COUNT(*) FROM posts p WHERE p.location_id = l.id)::int AS posts
+              (SELECT COUNT(*) FROM posts p JOIN users pu ON pu.id = p.user_id WHERE p.location_id = l.id AND pu.banned_at IS NULL)::int AS posts
        FROM locations l
        WHERE (l.name ILIKE $1 OR ${TOP_ADDRESS('l')} ILIKE $1) AND l.taken_down_at IS NULL${filter}
        ORDER BY posts DESC, l.name
@@ -727,7 +759,7 @@ router.get(
     const sortParam = req.query.sort;
     const sort = sortParam === 'latest' || sortParam === 'bookmarks' ? sortParam : 'rating';
     const posts = await markBookmarks(
-      sortPosts(await queryPosts('p.location_id = $1', [loc.id], req.headers['x-device-id']), sort),
+      sortPosts(await queryPosts('p.location_id = $1', [loc.id], req.headers['x-device-id'], req.userId), sort),
       req.userId
     );
     const addresses = await listAddresses(loc.id, req.headers['x-device-id']);
@@ -791,6 +823,8 @@ router.post(
   '/posts',
   auth(true),
   wrap(async (req, res) => {
+    checkPostRate(req.userId);
+    await verifyTurnstile(req);
     const b = req.body || {};
     const locationName = String(b.locationName || '').trim().replace(/\s+/g, ' ');
     const address = String(b.address || '').trim().replace(/\s+/g, ' ');
@@ -921,7 +955,7 @@ router.delete(
     if (!UUID_RE.test(req.params.id)) throw httpError(404, 'Post not found.');
     const post = (await pool.query('SELECT user_id FROM posts WHERE id = $1', [req.params.id])).rows[0];
     if (!post) throw httpError(404, 'Post not found.');
-    if (post.user_id !== req.userId) throw httpError(403, 'You can only delete your own posts.');
+    if (post.user_id !== req.userId && !(await isAdminUser(req.userId))) throw httpError(403, 'You can only delete your own posts.');
     await pool.query('DELETE FROM posts WHERE id = $1', [req.params.id]);
     res.json({ ok: true });
   })
@@ -983,7 +1017,8 @@ router.get(
     const posts = await queryPosts(
       'p.id IN (SELECT post_id FROM bookmarks WHERE user_id = $1)',
       [req.userId],
-      req.headers['x-device-id']
+      req.headers['x-device-id'],
+      req.userId
     );
     res.json({ posts: posts.map((p) => ({ ...p, bookmarked: true })) });
   })
@@ -1022,8 +1057,9 @@ router.get(
     if (!UUID_RE.test(req.params.id)) throw httpError(404, 'User not found.');
     const profile = await buildProfile(req.params.id);
     if (!profile) throw httpError(404, 'User not found.');
-    const posts = await markBookmarks(await queryPosts('p.user_id = $1', [req.params.id], req.headers['x-device-id']), req.userId);
-    res.json({ profile, posts });
+    const posts = await markBookmarks(await queryPosts('p.user_id = $1', [req.params.id], req.headers['x-device-id'], req.userId), req.userId);
+    const flag = (await pool.query('SELECT banned_at FROM users WHERE id = $1', [req.params.id])).rows[0];
+    res.json({ profile, posts, banned: !!flag?.banned_at });
   })
 );
 
@@ -1049,6 +1085,11 @@ router.post(
     const loc = (await pool.query('SELECT id, taken_down_at FROM locations WHERE id = $1', [req.params.id])).rows[0];
     if (!loc) throw httpError(404, 'Location not found.');
     if (loc.taken_down_at) throw httpError(409, 'This location is already taken down.');
+    if (await isAdminUser(req.userId)) {
+      // Admins take a location down directly, without the owner's confirmation.
+      await pool.query('UPDATE locations SET taken_down_at = now() WHERE id = $1', [loc.id]);
+      return res.json({ ok: true, takenDown: true });
+    }
     if (req.body?.ownerConfirmed !== true) throw httpError(400, 'Only the owner of this location can request a takedown. Please confirm that you are the owner.');
     const note = String(req.body?.note || '').trim();
     if (note.length < 10 || note.length > 500) throw httpError(400, 'Please explain the takedown in 10 to 500 characters.');
@@ -1062,6 +1103,202 @@ router.post(
       throw err;
     }
     res.status(201).json({ ok: true, takedownRequested: true });
+  })
+);
+
+// ---------- Reports and bans ----------
+router.post(
+  '/posts/:id/report',
+  auth(true),
+  wrap(async (req, res) => {
+    if (!UUID_RE.test(req.params.id)) throw httpError(404, 'Post not found.');
+    const post = (await pool.query('SELECT user_id FROM posts WHERE id = $1', [req.params.id])).rows[0];
+    if (!post) throw httpError(404, 'Post not found.');
+    if (post.user_id === req.userId) throw httpError(403, "You can't report your own password.");
+    const reason = String(req.body?.reason || '').trim();
+    if (!REPORT_REASONS.includes(reason)) throw httpError(400, 'Choose a reason for the report.');
+    const note = String(req.body?.note || '').trim().slice(0, 300) || null;
+    try {
+      await pool.query('INSERT INTO post_reports (post_id, user_id, reason, note) VALUES ($1, $2, $3, $4)', [req.params.id, req.userId, reason, note]);
+    } catch (err) {
+      if (err.code === '23505') throw httpError(409, 'You already reported this password.');
+      throw err;
+    }
+    res.status(201).json({ ok: true });
+  })
+);
+
+async function reportList() {
+  const { rows } = await pool.query(
+    `SELECT r.id, r.reason, r.note, r.created_at, p.id AS post_id, p.ssid,
+            l.name AS location_name, u.display_name AS author, ru.display_name AS reporter,
+            (SELECT COUNT(*) FROM post_reports x WHERE x.post_id = p.id AND x.status = 'pending')::int AS pending_for_post
+     FROM post_reports r
+     JOIN posts p ON p.id = r.post_id
+     JOIN locations l ON l.id = p.location_id
+     JOIN users u ON u.id = p.user_id
+     LEFT JOIN users ru ON ru.id = r.user_id
+     WHERE r.status = 'pending'
+     ORDER BY r.created_at DESC
+     LIMIT 300`
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    reason: r.reason,
+    note: r.note,
+    createdAt: r.created_at,
+    postId: r.post_id,
+    ssid: r.ssid,
+    location: r.location_name,
+    author: r.author,
+    reporter: r.reporter || 'Deleted account',
+    pendingForPost: r.pending_for_post,
+  }));
+}
+
+router.get(
+  '/admin/reports',
+  requireAdmin,
+  wrap(async (_req, res) => {
+    res.json({ reports: await reportList() });
+  })
+);
+
+// Deleting the post also removes its reports (the foreign key cascades).
+router.post(
+  '/admin/reports/:id/delete-post',
+  requireAdmin,
+  wrap(async (req, res) => {
+    if (!UUID_RE.test(req.params.id)) throw httpError(404, 'Report not found.');
+    const r = (await pool.query('SELECT post_id FROM post_reports WHERE id = $1', [req.params.id])).rows[0];
+    if (!r) throw httpError(404, 'Report not found.');
+    await pool.query('DELETE FROM posts WHERE id = $1', [r.post_id]);
+    res.json({ reports: await reportList() });
+  })
+);
+
+router.post(
+  '/admin/reports/:id/dismiss',
+  requireAdmin,
+  wrap(async (req, res) => {
+    if (!UUID_RE.test(req.params.id)) throw httpError(404, 'Report not found.');
+    await pool.query(
+      "UPDATE post_reports SET status = 'dismissed', decided_at = now() WHERE post_id = (SELECT post_id FROM post_reports WHERE id = $1) AND status = 'pending'",
+      [req.params.id]
+    );
+    res.json({ reports: await reportList() });
+  })
+);
+
+router.post(
+  '/admin/users/:id/ban',
+  requireAdmin,
+  wrap(async (req, res) => {
+    if (!UUID_RE.test(req.params.id)) throw httpError(404, 'User not found.');
+    if (req.params.id === req.userId) throw httpError(400, "You can't ban yourself.");
+    const target = (await pool.query('SELECT id FROM users WHERE id = $1', [req.params.id])).rows[0];
+    if (!target) throw httpError(404, 'User not found.');
+    if (await isAdminUser(req.params.id)) throw httpError(400, "You can't ban an admin.");
+    await pool.query('UPDATE users SET banned_at = now() WHERE id = $1', [req.params.id]);
+    res.json({ ok: true, banned: true });
+  })
+);
+
+router.post(
+  '/admin/users/:id/unban',
+  requireAdmin,
+  wrap(async (req, res) => {
+    if (!UUID_RE.test(req.params.id)) throw httpError(404, 'User not found.');
+    await pool.query('UPDATE users SET banned_at = NULL WHERE id = $1', [req.params.id]);
+    res.json({ ok: true, banned: false });
+  })
+);
+
+// ---------- Account reports ----------
+const USER_REPORT_REASONS = ['Spam or scam', 'Harassment', 'Fake account', 'Shares private or harmful content', 'Other'];
+
+router.post(
+  '/users/:id/report',
+  auth(true),
+  wrap(async (req, res) => {
+    if (!UUID_RE.test(req.params.id)) throw httpError(404, 'User not found.');
+    if (req.params.id === req.userId) throw httpError(403, "You can't report yourself.");
+    const target = (await pool.query('SELECT id FROM users WHERE id = $1', [req.params.id])).rows[0];
+    if (!target) throw httpError(404, 'User not found.');
+    const reason = String(req.body?.reason || '').trim();
+    if (!USER_REPORT_REASONS.includes(reason)) throw httpError(400, 'Choose a reason for the report.');
+    const note = String(req.body?.note || '').trim().slice(0, 300) || null;
+    try {
+      await pool.query('INSERT INTO user_reports (reported_user_id, user_id, reason, note) VALUES ($1, $2, $3, $4)', [req.params.id, req.userId, reason, note]);
+    } catch (err) {
+      if (err.code === '23505') throw httpError(409, 'You already reported this user.');
+      throw err;
+    }
+    res.status(201).json({ ok: true });
+  })
+);
+
+async function userReportList() {
+  const { rows } = await pool.query(
+    `SELECT r.id, r.reason, r.note, r.created_at, t.id AS user_id, t.display_name AS reported,
+            t.auth_type, t.banned_at, ru.display_name AS reporter,
+            (SELECT COUNT(*) FROM user_reports x WHERE x.reported_user_id = t.id AND x.status = 'pending')::int AS pending_for_user
+     FROM user_reports r
+     JOIN users t ON t.id = r.reported_user_id
+     LEFT JOIN users ru ON ru.id = r.user_id
+     WHERE r.status = 'pending'
+     ORDER BY r.created_at DESC
+     LIMIT 300`
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    reason: r.reason,
+    note: r.note,
+    createdAt: r.created_at,
+    userId: r.user_id,
+    reported: r.reported,
+    banned: !!r.banned_at,
+    reporter: r.reporter || 'Deleted account',
+    pendingForUser: r.pending_for_user,
+  }));
+}
+
+router.get(
+  '/admin/user-reports',
+  requireAdmin,
+  wrap(async (_req, res) => {
+    res.json({ reports: await userReportList() });
+  })
+);
+
+router.post(
+  '/admin/user-reports/:id/dismiss',
+  requireAdmin,
+  wrap(async (req, res) => {
+    if (!UUID_RE.test(req.params.id)) throw httpError(404, 'Report not found.');
+    await pool.query(
+      "UPDATE user_reports SET status = 'dismissed', decided_at = now() WHERE reported_user_id = (SELECT reported_user_id FROM user_reports WHERE id = $1) AND status = 'pending'",
+      [req.params.id]
+    );
+    res.json({ reports: await userReportList() });
+  })
+);
+
+router.post(
+  '/admin/user-reports/:id/ban',
+  requireAdmin,
+  wrap(async (req, res) => {
+    if (!UUID_RE.test(req.params.id)) throw httpError(404, 'Report not found.');
+    const r = (await pool.query('SELECT reported_user_id FROM user_reports WHERE id = $1', [req.params.id])).rows[0];
+    if (!r) throw httpError(404, 'Report not found.');
+    if (r.reported_user_id === req.userId) throw httpError(400, "You can't ban yourself.");
+    if (await isAdminUser(r.reported_user_id)) throw httpError(400, "You can't ban an admin.");
+    await pool.query('UPDATE users SET banned_at = now() WHERE id = $1', [r.reported_user_id]);
+    await pool.query(
+      "UPDATE user_reports SET status = 'dismissed', decided_at = now() WHERE reported_user_id = $1 AND status = 'pending'",
+      [r.reported_user_id]
+    );
+    res.json({ reports: await userReportList() });
   })
 );
 

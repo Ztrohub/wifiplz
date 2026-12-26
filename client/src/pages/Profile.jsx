@@ -8,6 +8,7 @@ import EditPostModal from '../EditPostModal.jsx';
 import RegionPicker, { regionText } from '../RegionPicker.jsx';
 import { ProfileShareModal } from '../ProfileShare.jsx';
 import UseMyLocation from '../UseMyLocation.jsx';
+import ReportModal, { USER_REPORT_REASONS } from '../ReportModal.jsx';
 
 // Your default region (used when searching). Change it any time.
 function RegionEditor({ region, onSaved }) {
@@ -101,6 +102,48 @@ export default function Profile() {
   const [editPost, setEditPost] = useState(null);
   const [sharing, setSharing] = useState(false);
   const { dialog } = useToast();
+  const { logout } = useAuth();
+  const [userReportOpen, setUserReportOpen] = useState(false);
+
+  const askLogout = () =>
+    dialog({
+      icon: '🚪',
+      title: 'Log out of this account?',
+      message: 'Your history will be hidden on this device until you sign in with Google again. Nothing is deleted.',
+      confirm: 'Log out',
+      secondary: 'Cancel',
+      onConfirm: async () => {
+        try {
+          await logout();
+          toast({ type: 'success', title: 'Logged out', message: 'You are a guest again.', icon: '👋' });
+        } catch (err) {
+          toast({ type: 'error', title: 'Could not log out', message: err.message });
+        }
+      },
+    });
+
+  const toggleBan = () => {
+    const ban = !other?.banned;
+    dialog({
+      icon: ban ? '⛔' : '✅',
+      title: ban ? 'Ban this user?' : 'Unban this user?',
+      message: ban
+        ? 'Their passwords, votes and bookmarks disappear for everyone else. They still see everything themselves.'
+        : 'Their passwords and votes show again for everyone.',
+      confirm: ban ? 'Ban user' : 'Unban user',
+      secondary: 'Cancel',
+      onConfirm: async () => {
+        try {
+          await api(`/admin/users/${id}/${ban ? 'ban' : 'unban'}`, { method: 'POST' });
+          setOther((o) => (o ? { ...o, banned: ban } : o));
+          toast({ type: 'success', title: ban ? 'User banned' : 'User unbanned', message: '', icon: ban ? '⛔' : '✅' });
+        } catch (err) {
+          toast({ type: 'error', title: 'Could not change the ban', message: err.message });
+        }
+      },
+    });
+  };
+
 
   const doDelete = async (post) => {
     try {
@@ -176,8 +219,20 @@ export default function Profile() {
           <div className="profile-actions">
             <button className="btn ghost small" onClick={() => setSharing(true)}>📤 Share profile</button>
             {isOwn && <button className="btn ghost small" onClick={startTour}>🧭 Replay tour</button>}
+            {me?.user?.isAdmin && !isOwn && other && (
+              <button className="btn ghost small danger" onClick={toggleBan}>{other.banned ? '✅ Unban user' : '⛔ Ban user'}</button>
+            )}
+            {!isOwn && me && (
+              <button className="btn ghost small" onClick={() => setUserReportOpen(true)}>🚩 Report user</button>
+            )}
+            {userReportOpen && (
+              <ReportModal endpoint={`/users/${id}/report`} title="Report this player" reasons={USER_REPORT_REASONS} onClose={() => setUserReportOpen(false)} />
+            )}
           </div>
 
+          {isOwn && isGoogle && (
+            <button className="btn ghost small danger" onClick={askLogout}>🚪 Log out</button>
+          )}
           {isOwn && <RegionEditor region={profile.user.region} onSaved={refresh} />}
 
           {isOwn && (

@@ -155,3 +155,32 @@ ALTER TABLE location_addresses ADD COLUMN IF NOT EXISTS state_id INT REFERENCES 
 ALTER TABLE location_addresses ADD COLUMN IF NOT EXISTS city_id INT REFERENCES geo_cities(id);
 ALTER TABLE location_addresses DROP CONSTRAINT IF EXISTS location_addresses_location_id_normalized_key;
 CREATE UNIQUE INDEX IF NOT EXISTS location_addresses_dedupe_idx ON location_addresses (location_id, normalized, COALESCE(country_id, 0), COALESCE(state_id, 0), COALESCE(city_id, 0));
+
+-- Moderation: banned users' posts are hidden from others; reports on posts.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS banned_at TIMESTAMPTZ;
+
+CREATE TABLE IF NOT EXISTS post_reports (
+  id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  post_id      UUID NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+  user_id      UUID REFERENCES users(id) ON DELETE SET NULL,
+  reason       TEXT NOT NULL,
+  note         TEXT,
+  status       TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'dismissed')),
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  decided_at   TIMESTAMPTZ,
+  UNIQUE (post_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS post_reports_status_idx ON post_reports (status, created_at);
+
+-- Reports on user accounts (reviewed in the Admin panel).
+CREATE TABLE IF NOT EXISTS user_reports (
+  id                 UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  reported_user_id   UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  user_id            UUID REFERENCES users(id) ON DELETE SET NULL,
+  reason             TEXT NOT NULL,
+  note               TEXT,
+  status             TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'dismissed')),
+  created_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
+  decided_at         TIMESTAMPTZ,
+  UNIQUE (reported_user_id, user_id)
+);

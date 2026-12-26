@@ -12,6 +12,9 @@ export default function Admin() {
   const [tab, setTab] = useState('takedowns');
   const [takedowns, setTakedowns] = useState(null);
   const [feedback, setFeedback] = useState(null);
+  const [reports, setReports] = useState(null);
+  const [userReports, setUserReports] = useState(null);
+  const [reportKind, setReportKind] = useState('posts');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(null);
 
@@ -26,8 +29,55 @@ export default function Admin() {
   useEffect(() => {
     if (!me?.user?.isAdmin) return;
     if (tab === 'takedowns') loadTakedowns();
-    else loadFeedback();
+    else if (tab === 'reports') {
+      api('/admin/reports').then((d) => setReports(d.reports)).catch((e) => setError(e.message));
+      api('/admin/user-reports').then((d) => setUserReports(d.reports)).catch((e) => setError(e.message));
+    } else loadFeedback();
   }, [me, tab, loadTakedowns, loadFeedback]);
+
+  const decideReport = async (r, action) => {
+    setBusy(r.id);
+    try {
+      const d = await api(`/admin/reports/${r.id}/${action}`, { method: 'POST' });
+      setReports(d.reports);
+    } catch (err) {
+      toast({ type: 'error', title: 'Could not update the report', message: err.message });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const askDeleteReport = (r) =>
+    dialog({
+      icon: '🗑️',
+      title: 'Delete this password?',
+      message: 'The password and all its reports are removed. This cannot be undone.',
+      confirm: 'Delete password',
+      secondary: 'Cancel',
+      onConfirm: () => decideReport(r, 'delete-post'),
+    });
+
+  const decideUserReport = async (r, action) => {
+    setBusy(r.id);
+    try {
+      const d = await api(`/admin/user-reports/${r.id}/${action}`, { method: 'POST' });
+      setUserReports(d.reports);
+    } catch (err) {
+      toast({ type: 'error', title: 'Could not update the report', message: err.message });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const askBanUser = (r) =>
+    dialog({
+      icon: '⛔',
+      title: 'Ban this player?',
+      message: 'Their passwords, votes and bookmarks disappear for everyone else. They still see everything themselves.',
+      confirm: 'Ban player',
+      secondary: 'Cancel',
+      onConfirm: () => decideUserReport(r, 'ban'),
+    });
 
   if (!me) return <div className="page"><div className="card skeleton tall" /></div>;
 
@@ -77,10 +127,11 @@ export default function Admin() {
     <div className="page admin">
       <h1 className="page-title">Admin</h1>
       <div className="toolbar">
-        <div className="segmented" role="tablist">
-          <span className="seg-indicator" style={{ transform: `translateX(${tab === 'takedowns' ? 0 : 100}%)` }} />
+        <div className="segmented three" role="tablist">
+          <span className="seg-indicator" style={{ transform: `translateX(${{ takedowns: 0, feedback: 100, reports: 200 }[tab]}%)` }} />
           <button className={tab === 'takedowns' ? 'on' : ''} onClick={() => setTab('takedowns')}>🚫 Takedowns</button>
           <button className={tab === 'feedback' ? 'on' : ''} onClick={() => setTab('feedback')}>💌 Feedback</button>
+          <button className={tab === 'reports' ? 'on' : ''} onClick={() => setTab('reports')}>🚩 Reports</button>
         </div>
       </div>
 
@@ -113,6 +164,67 @@ export default function Admin() {
               )}
             </article>
           ))}
+        </div>
+      )}
+
+      {tab === 'reports' && (
+        <div className="post-list">
+          <div className="segmented" role="tablist">
+            <span className="seg-indicator" style={{ transform: `translateX(${reportKind === 'posts' ? 0 : 100}%)` }} />
+            <button className={reportKind === 'posts' ? 'on' : ''} onClick={() => setReportKind('posts')}>📝 Passwords</button>
+            <button className={reportKind === 'accounts' ? 'on' : ''} onClick={() => setReportKind('accounts')}>👤 Accounts</button>
+          </div>
+          {reportKind === 'posts' && (
+            <>
+              {reports === null && !error && <div className="card skeleton tall" />}
+              {reports && reports.length === 0 && (
+                <div className="card empty"><div className="big-emoji">✅</div><h3>No password reports</h3></div>
+              )}
+              {reports?.map((r) => (
+                <article key={r.id} className="card takedown-card">
+                  <div className="row-between wrap">
+                    <strong>{r.reason}</strong>
+                    <span className="muted small">{timeAgo(r.createdAt)}</span>
+                  </div>
+                  <p className="small"><strong>{r.ssid}</strong> at {r.location}</p>
+                  <p className="small">
+                    Reported player: <strong>{r.author}</strong> · Reported by: <strong>{r.reporter}</strong>
+                    {r.pendingForPost > 1 ? ` · ${r.pendingForPost} reports on this password` : ''}
+                  </p>
+                  {r.note && <blockquote className="takedown-note">{r.note}</blockquote>}
+                  <div className="takedown-actions">
+                    <button className="btn ghost small" disabled={busy === r.id} onClick={() => decideReport(r, 'dismiss')}>Dismiss</button>
+                    <button className="btn danger small" disabled={busy === r.id} onClick={() => askDeleteReport(r)}>Delete password</button>
+                  </div>
+                </article>
+              ))}
+            </>
+          )}
+          {reportKind === 'accounts' && (
+            <>
+              {userReports === null && !error && <div className="card skeleton tall" />}
+              {userReports && userReports.length === 0 && (
+                <div className="card empty"><div className="big-emoji">✅</div><h3>No account reports</h3></div>
+              )}
+              {userReports?.map((r) => (
+                <article key={r.id} className="card takedown-card">
+                  <div className="row-between wrap">
+                    <strong>{r.reason}</strong>
+                    <span className="muted small">{timeAgo(r.createdAt)}</span>
+                  </div>
+                  <p className="small">
+                    Reported player: <strong>{r.reported}</strong>{r.banned ? ' (banned)' : ''} · Reported by: <strong>{r.reporter}</strong>
+                    {r.pendingForUser > 1 ? ` · ${r.pendingForUser} reports on this player` : ''}
+                  </p>
+                  {r.note && <blockquote className="takedown-note">{r.note}</blockquote>}
+                  <div className="takedown-actions">
+                    <button className="btn ghost small" disabled={busy === r.id} onClick={() => decideUserReport(r, 'dismiss')}>Dismiss</button>
+                    {!r.banned && <button className="btn danger small" disabled={busy === r.id} onClick={() => askBanUser(r)}>Ban player</button>}
+                  </div>
+                </article>
+              ))}
+            </>
+          )}
         </div>
       )}
 

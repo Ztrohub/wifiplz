@@ -52,8 +52,14 @@ export function AuthProvider({ children }) {
     [applyProfile]
   );
 
+  // Back to a fresh guest on this device. The account and its data stay on the server.
+  const logout = useCallback(async () => {
+    clearToken();
+    await createGuest();
+  }, [createGuest]);
+
   return (
-    <AuthContext.Provider value={{ me, ready, refresh, loginWithGoogle }}>{children}</AuthContext.Provider>
+    <AuthContext.Provider value={{ me, ready, refresh, loginWithGoogle, logout }}>{children}</AuthContext.Provider>
   );
 }
 

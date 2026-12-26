@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useNativeGoogle, nativeGoogleCredential } from './nativeGoogle.js';
 import PasswordGate from './PasswordGate.jsx';
 import { Link, NavLink } from 'react-router-dom';
+import ReportModal, { REPORT_REASONS } from './ReportModal.jsx';
 import { QRCodeSVG } from 'qrcode.react';
 import { api, GOOGLE_CLIENT_ID } from './api.js';
 import { useAuth, useToast } from './state.jsx';
@@ -214,7 +215,9 @@ export function ConfettiLayer() {
 // manage: show Edit / Delete (your own posts). The parent handles both, via onEdit / onDelete.
 export function PostCard({ post: initial, showLocation = false, index = 0, manage = false, onEdit, onDelete }) {
   const { me, refresh } = useAuth();
-  const { toast, celebrate, openQr } = useToast();
+  const { toast, celebrate, openQr, dialog } = useToast();
+  const [gone, setGone] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
   const [post, setPost] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [shake, setShake] = useState(false);
@@ -285,6 +288,26 @@ export function PostCard({ post: initial, showLocation = false, index = 0, manag
 
   const upActive = isOwn || post.myVote === 1;
   const downActive = post.myVote === -1;
+
+  if (gone) return null;
+
+  const adminDelete = () =>
+    dialog({
+      icon: '🗑️',
+      title: 'Delete this password?',
+      message: 'As admin you are removing another player’s password. This cannot be undone.',
+      confirm: 'Delete',
+      secondary: 'Cancel',
+      onConfirm: async () => {
+        try {
+          await api(`/posts/${post.id}`, { method: 'DELETE' });
+          setGone(true);
+          toast({ type: 'success', title: 'Password deleted', message: '', icon: '🗑️' });
+        } catch (err) {
+          toast({ type: 'error', title: 'Could not delete', message: err.message });
+        }
+      },
+    });
 
   return (
     <article className={`card post ${shake ? 'shake' : ''} ${saved ? 'is-saved' : ''}`} style={{ animationDelay: `${index * 60}ms` }}>
@@ -363,6 +386,12 @@ export function PostCard({ post: initial, showLocation = false, index = 0, manag
           >
             {saved ? '🔖 Bookmarked' : '🏷️ Bookmark'}
           </button>
+          {!isOwn && (
+            <button type="button" className="btn ghost small" onClick={() => setReportOpen(true)} title="Report this password">🚩 Report</button>
+          )}
+          {me?.user?.isAdmin && !isOwn && (
+            <button type="button" className="btn ghost small danger" onClick={adminDelete}>🗑️ Delete (admin)</button>
+          )}
           <small className="bookmark-count muted" title="How many people bookmarked this password">
             {(post.bookmarks || 0) === 1 ? '1 bookmark' : `${post.bookmarks || 0} bookmarks`}
           </small>
@@ -380,6 +409,7 @@ export function PostCard({ post: initial, showLocation = false, index = 0, manag
           </div>
         )}
       </footer>
+      {reportOpen && <ReportModal endpoint={`/posts/${post.id}/report`} title="Report this password" reasons={REPORT_REASONS} onClose={() => setReportOpen(false)} />}
     </article>
   );
 }

@@ -45,3 +45,5 @@ export async function api(path, { method = 'GET', body, auth = true } = {}) {
 }
 
 export const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || '';
+// Cloudflare Turnstile site key (public). Empty means the anti-bot check is off.
+export const TURNSTILE_SITE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY || '';

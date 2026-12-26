@@ -6,6 +6,7 @@ import AddressModal from '../AddressModal.jsx';
 import TakedownModal from '../TakedownModal.jsx';
 import LocationLabels from '../LocationLabels.jsx';
 import { regionText } from '../RegionPicker.jsx';
+import { useAuth, useToast } from '../state.jsx';
 
 export default function Location() {
   const { id } = useParams();
@@ -17,6 +18,26 @@ export default function Location() {
   const [loading, setLoading] = useState(true);
   const [addressOpen, setAddressOpen] = useState(false);
   const [takedownOpen, setTakedownOpen] = useState(false);
+  const { me } = useAuth();
+  const { toast, dialog } = useToast();
+
+  const takeDownNow = () =>
+    dialog({
+      icon: '🚫',
+      title: 'Take this location down?',
+      message: 'All passwords here will be hidden and no new ones can be added. As admin, this applies right away.',
+      confirm: 'Take down',
+      secondary: 'Cancel',
+      onConfirm: async () => {
+        try {
+          await api(`/locations/${id}/takedown`, { method: 'POST', body: {} });
+          toast({ type: 'success', title: 'Location taken down', message: '', icon: '🚫' });
+          load();
+        } catch (err) {
+          toast({ type: 'error', title: 'Could not take down', message: err.message });
+        }
+      },
+    });
 
   const load = () =>
     api(`/locations/${id}?sort=${sort}`)
@@ -76,7 +97,11 @@ export default function Location() {
                   {data.takedownRequested ? (
                     <p className="small muted">✔ Takedown requested. An admin will review it.</p>
                   ) : (
-                    <button type="button" className="link-button small" onClick={() => setTakedownOpen(true)}>Request takedown</button>
+                    me?.user?.isAdmin ? (
+                      <button type="button" className="link-button small" onClick={takeDownNow}>🚫 Take down this location (admin)</button>
+                    ) : (
+                      <button type="button" className="link-button small" onClick={() => setTakedownOpen(true)}>Request takedown</button>
+                    )
                   )}
                 </>
               )}
