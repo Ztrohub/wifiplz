@@ -6,6 +6,24 @@ import Portal from './Portal.jsx';
 /* ============================ AUTH ============================ */
 const AuthContext = createContext(null);
 
+// Last profile we saw, kept on this device so the app still opens offline. The email is not stored.
+const ME_KEY = 'wifiplz.me';
+function cachedMe() {
+  try {
+    return JSON.parse(localStorage.getItem(ME_KEY) || 'null');
+  } catch {
+    return null;
+  }
+}
+function cacheMe(profile) {
+  try {
+    const { user, ...rest } = profile;
+    localStorage.setItem(ME_KEY, JSON.stringify({ ...rest, user: user && { ...user, email: undefined } }));
+  } catch {
+    // Storage full or blocked: the app still works, it just cannot open offline.
+  }
+}
+
 export function AuthProvider({ children }) {
   const [me, setMe] = useState(null);
   const [ready, setReady] = useState(false);
@@ -14,6 +32,7 @@ export function AuthProvider({ children }) {
     const { token, newAchievements, ...profile } = data;
     if (token) setToken(token);
     setMe(profile);
+    cacheMe(profile);
     return newAchievements || [];
   }, []);
 
@@ -22,23 +41,38 @@ export function AuthProvider({ children }) {
     return applyProfile(data);
   }, [applyProfile]);
 
-  useEffect(() => {
-    (async () => {
-      try {
-        if (getToken()) {
-          const profile = await api('/me');
-          setMe(profile);
-        } else {
-          await createGuest();
-        }
-      } catch {
-        clearToken();
-        await createGuest().catch(() => {});
-      } finally {
-        setReady(true);
+  // Only a real rejection from the server (401/403) ends the saved login. A failed request with no
+  // answer (no internet, server down) keeps the login and shows the last profile we saw.
+  const bootstrap = useCallback(async () => {
+    const token = getToken();
+    try {
+      if (token) {
+        const profile = await api('/me');
+        setMe(profile);
+        cacheMe(profile);
+      } else {
+        await createGuest();
       }
-    })();
+    } catch (err) {
+      if (err.status === 401 || err.status === 403) {
+        clearToken();
+        localStorage.removeItem(ME_KEY);
+        await createGuest().catch(() => {});
+      } else if (token) {
+        const saved = cachedMe();
+        if (saved) setMe(saved);
+      }
+    } finally {
+      setReady(true);
+    }
   }, [createGuest]);
+
+  useEffect(() => {
+    bootstrap();
+    // When the connection comes back, check the account again.
+    window.addEventListener('online', bootstrap);
+    return () => window.removeEventListener('online', bootstrap);
+  }, [bootstrap]);
 
   const refresh = useCallback(async () => {
     const profile = await api('/me');
