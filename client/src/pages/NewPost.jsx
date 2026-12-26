@@ -158,6 +158,11 @@ export default function NewPost() {
       setTimeout(() => navigate(`/location/${res.locationId}`), 900);
     } catch (err) {
       toast({ type: 'error', title: 'Could not post', message: err.message, icon: '⚠️' });
+      // The check token can only be used once: clear it and reset the widget so the person completes it again.
+      setTurnstileToken('');
+      if (window.turnstile && turnstileRef.current) {
+        try { window.turnstile.reset(turnstileRef.current); } catch { /* widget not ready */ }
+      }
     } finally {
       setSubmitting(false);
     }
@@ -288,7 +293,8 @@ export default function NewPost() {
         </label>
 
         {TURNSTILE_SITE_KEY && <div ref={turnstileRef} className="turnstile-box" />}
-        <button className="btn primary big full" type="submit" disabled={submitting}>
+        {TURNSTILE_SITE_KEY && !turnstileToken && <p className="small muted">Finish the security check above to enable sharing.</p>}
+        <button className="btn primary big full" type="submit" disabled={submitting || (!!TURNSTILE_SITE_KEY && !turnstileToken)}>
           {submitting ? 'Posting…' : '🚀 Share password'}
         </button>
       </form>
