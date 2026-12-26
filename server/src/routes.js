@@ -146,7 +146,7 @@ async function levelsFor(userIds) {
 }
 
 // Posts from banned users are hidden from everyone except their author. Votes they cast do not count.
-const REPORT_REASONS = ['Wrong password', 'Offensive or harmful', 'Spam or fake', 'Place should not be shared', 'Other'];
+const REPORT_REASONS = ['Offensive or harmful', 'Spam or fake', 'Place should not be shared', 'Other'];
 
 // Rate limit for sharing: at most POST_LIMIT_PER_HOUR new passwords per account per hour (kept in memory).
 const POST_LIMIT_PER_HOUR = Number(process.env.POST_LIMIT_PER_HOUR) || 10;

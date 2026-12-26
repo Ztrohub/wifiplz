@@ -258,7 +258,7 @@ export default function Admin() {
 
       {tab === 'reports' && (
         <div className="post-list">
-          <div className="admin-tabs" role="tablist">
+          <div className="admin-tabs sub-tabs" role="tablist">
             <button className={reportKind === 'posts' ? 'on' : ''} onClick={() => setReportKind('posts')}>📝 Passwords</button>
             <button className={reportKind === 'accounts' ? 'on' : ''} onClick={() => setReportKind('accounts')}>👤 Accounts</button>
           </div>

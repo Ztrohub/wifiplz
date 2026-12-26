@@ -46,20 +46,21 @@ export default function SavedPostModal({ post, onClose }) {
           <span className="detail-label">SID</span>
           <strong>{post.ssid}</strong>
         </div>
-        <div className="detail-row">
-          <span className="detail-label">Password</span>
-          <code className="pw big">{post.password}</code>
-        </div>
+        {/* The password and everything that reveals it stay behind the ad gate. */}
         <PasswordGate>
-        <div className="detail-actions">
-          <button className="btn primary" onClick={handleCopy}>📋 Copy password</button>
-          <button className="btn ghost" onClick={() => setShowQr((v) => !v)}>
-            🔳 {showQr ? 'Hide QR code' : 'Show QR code'}
-          </button>
-          <button className={`btn ghost bookmark-btn ${saved ? 'on' : ''}`} onClick={toggle}>
-            {saved ? '🔖 Bookmarked' : '🏷️ Bookmark'}
-          </button>
-        </div>
+          <div className="detail-row">
+            <span className="detail-label">Password</span>
+            <code className="pw big">{post.password}</code>
+          </div>
+          <div className="detail-actions">
+            <button className="btn primary" onClick={handleCopy}>📋 Copy password</button>
+            <button className="btn ghost" onClick={() => setShowQr((v) => !v)}>
+              🔳 {showQr ? 'Hide QR code' : 'Show QR code'}
+            </button>
+            <button className={`btn ghost bookmark-btn ${saved ? 'on' : ''}`} onClick={toggle}>
+              {saved ? '🔖 Bookmarked' : '🏷️ Bookmark'}
+            </button>
+          </div>
         </PasswordGate>
         {showQr && (
           <div className="qr-box pop-in">

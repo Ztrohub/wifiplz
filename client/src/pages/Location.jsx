@@ -115,8 +115,7 @@ export default function Location() {
           </section>
 
           <div className="toolbar">
-            <div className="segmented three" role="tablist">
-              <span className="seg-indicator" style={{ transform: `translateX(${{ rating: 0, bookmarks: 100, latest: 200 }[sort]}%)` }} />
+            <div className="admin-tabs sort-tabs" role="tablist">
               <button className={sort === 'rating' ? 'on' : ''} onClick={() => setSearchParams({ sort: 'rating' })}>⭐ Best rated</button>
               <button className={sort === 'bookmarks' ? 'on' : ''} onClick={() => setSearchParams({ sort: 'bookmarks' })}>🔖 Bookmarks</button>
               <button className={sort === 'latest' ? 'on' : ''} onClick={() => setSearchParams({ sort: 'latest' })}>🕒 Latest</button>

@@ -655,8 +655,11 @@ img.avatar { display: block; }
 
 /* Admin inbox: read items are greyed out and sorted below unread ones */
 .inbox-read { opacity: 0.45; filter: grayscale(1); }
-.admin-tabs { display: flex; flex-wrap: wrap; gap: 0.4rem; }
-.admin-tabs button { border: 1px solid var(--line); background: var(--surface); color: var(--muted); border-radius: 999px; padding: 0.45rem 0.9rem; font-weight: 600; cursor: pointer; }
+/* Equal-width pill tabs (admin sections, report filter, location sort). No sliding indicator. */
+.admin-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 0.4rem; width: 100%; }
+.admin-tabs.sub-tabs { margin-bottom: 0.4rem; }
+.admin-tabs button { border: 1px solid var(--line); background: var(--surface); color: var(--muted); border-radius: 999px; padding: 0.45rem 0.4rem; font-weight: 600; font-size: 0.9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.sort-tabs button { font-size: 0.82rem; padding: 0.45rem 0.25rem; }
 .admin-tabs button.on { background: var(--primary); border-color: var(--primary); color: #fff; }
 .admin-pill { display: inline-flex; align-items: center; gap: 0.25rem; padding: 0.2rem 0.65rem; border-radius: 999px; border: 1px solid var(--line); background: var(--surface-2); font-size: 0.85rem; text-decoration: none; }
 a.admin-pill:hover { border-color: var(--primary); }

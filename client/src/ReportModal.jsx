@@ -3,7 +3,7 @@ import { api } from './api.js';
 import { useToast } from './state.jsx';
 import Portal from './Portal.jsx';
 
-export const REPORT_REASONS = ['Wrong password', 'Offensive or harmful', 'Spam or fake', 'Place should not be shared', 'Other'];
+export const REPORT_REASONS = ['Offensive or harmful', 'Spam or fake', 'Place should not be shared', 'Other'];
 export const USER_REPORT_REASONS = ['Spam or scam', 'Harassment', 'Fake account', 'Shares private or harmful content', 'Other'];
 
 // One dialog for reporting a password or a player. An admin reviews reports in the Admin panel.
