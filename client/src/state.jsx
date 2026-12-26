@@ -117,7 +117,16 @@ export function ToastProvider({ children }) {
             {dialog.message && <p>{dialog.message}</p>}
             <div className="dialog-actions">
               {dialog.secondary && (
-                <button className="btn ghost" onClick={() => setDialog(null)}>{dialog.secondary}</button>
+                <button
+                  className="btn ghost"
+                  onClick={() => {
+                    const cb = dialog.onSecondary;
+                    setDialog(null);
+                    if (cb) cb();
+                  }}
+                >
+                  {dialog.secondary}
+                </button>
               )}
               <button
                 className="btn primary"
