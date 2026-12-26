@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { api, clearToken, getDeviceId, getToken, setToken } from './api.js';
+import { nativeGoogleSignOut } from './nativeGoogle.js';
 
 /* ============================ AUTH ============================ */
 const AuthContext = createContext(null);
@@ -55,6 +56,9 @@ export function AuthProvider({ children }) {
   // Back to a fresh guest on this device. The account and its data stay on the server.
   const logout = useCallback(async () => {
     clearToken();
+    // Forget the Google account on this device, so the next sign-in lets the person pick any account.
+    await nativeGoogleSignOut();
+    window.google?.accounts?.id?.disableAutoSelect?.();
     await createGuest();
   }, [createGuest]);
 

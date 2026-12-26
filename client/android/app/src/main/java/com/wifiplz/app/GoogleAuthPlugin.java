@@ -35,6 +35,13 @@ public class GoogleAuthPlugin extends Plugin {
         startActivityForResult(call, client.getSignInIntent(), "signInResult");
     }
 
+    // Signs out of the Google account on this phone, so the next sign-in shows the account chooser again.
+    @PluginMethod
+    public void signOut(PluginCall call) {
+        GoogleSignInOptions options = new GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN).build();
+        GoogleSignIn.getClient(getActivity(), options).signOut().addOnCompleteListener((task) -> call.resolve());
+    }
+
     @ActivityCallback
     private void signInResult(PluginCall call, ActivityResult result) {
         if (call == null) return;
