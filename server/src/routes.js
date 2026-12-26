@@ -1130,16 +1130,16 @@ router.post(
 
 async function reportList() {
   const { rows } = await pool.query(
-    `SELECT r.id, r.reason, r.note, r.created_at, r.read_at, p.id AS post_id, p.ssid,
-            l.name AS location_name, u.display_name AS author, ru.display_name AS reporter,
-            (SELECT COUNT(*) FROM post_reports x WHERE x.post_id = p.id AND x.status = 'pending')::int AS pending_for_post
-     FROM post_reports r
-     JOIN posts p ON p.id = r.post_id
-     JOIN locations l ON l.id = p.location_id
-     JOIN users u ON u.id = p.user_id
-     LEFT JOIN users ru ON ru.id = r.user_id
-     ORDER BY r.created_at DESC
-     LIMIT 300`
+    "SELECT r.id, r.reason, r.note, r.created_at, r.read_at, r.status, r.post_id, " +
+      "COALESCE(p.ssid, r.snap_ssid) AS ssid, COALESCE(l.name, r.snap_location) AS location_name, " +
+      "COALESCE(u.display_name, r.snap_author) AS author, ru.display_name AS reporter, " +
+      "(SELECT COUNT(*) FROM post_reports x WHERE x.post_id = r.post_id AND x.status = 'pending')::int AS pending_for_post " +
+      "FROM post_reports r " +
+      "LEFT JOIN posts p ON p.id = r.post_id " +
+      "LEFT JOIN locations l ON l.id = p.location_id " +
+      "LEFT JOIN users u ON u.id = p.user_id " +
+      "LEFT JOIN users ru ON ru.id = r.user_id " +
+      "ORDER BY r.created_at DESC LIMIT 300"
   );
   return rows.map((r) => ({
     id: r.id,
@@ -1156,7 +1156,6 @@ async function reportList() {
     status: r.status,
   }));
 }
-
 router.get(
   '/admin/reports',
   requireAdmin,
@@ -1173,6 +1172,14 @@ router.post(
     if (!UUID_RE.test(req.params.id)) throw httpError(404, 'Report not found.');
     const r = (await pool.query('SELECT post_id FROM post_reports WHERE id = $1', [req.params.id])).rows[0];
     if (!r) throw httpError(404, 'Report not found.');
+    // Keep the reports (greyed out in the admin inbox): save what they were about first.
+    await pool.query(
+      "UPDATE post_reports r SET snap_ssid = p.ssid, snap_location = l.name, snap_author = u.display_name, " +
+        "status = 'dismissed', decided_at = now(), read_at = COALESCE(r.read_at, now()) " +
+        "FROM posts p JOIN locations l ON l.id = p.location_id JOIN users u ON u.id = p.user_id " +
+        "WHERE p.id = $1 AND r.post_id = p.id",
+      [r.post_id]
+    );
     await pool.query('DELETE FROM posts WHERE id = $1', [r.post_id]);
     res.json({ reports: await reportList() });
   })

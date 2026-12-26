@@ -190,3 +190,11 @@ ALTER TABLE feedback ADD COLUMN IF NOT EXISTS read_at TIMESTAMPTZ;
 ALTER TABLE takedown_requests ADD COLUMN IF NOT EXISTS read_at TIMESTAMPTZ;
 ALTER TABLE post_reports ADD COLUMN IF NOT EXISTS read_at TIMESTAMPTZ;
 ALTER TABLE user_reports ADD COLUMN IF NOT EXISTS read_at TIMESTAMPTZ;
+
+-- Reports survive deleted posts: the post link is cleared and the details are kept.
+ALTER TABLE post_reports ADD COLUMN IF NOT EXISTS snap_ssid TEXT;
+ALTER TABLE post_reports ADD COLUMN IF NOT EXISTS snap_location TEXT;
+ALTER TABLE post_reports ADD COLUMN IF NOT EXISTS snap_author TEXT;
+ALTER TABLE post_reports ALTER COLUMN post_id DROP NOT NULL;
+ALTER TABLE post_reports DROP CONSTRAINT IF EXISTS post_reports_post_id_fkey;
+ALTER TABLE post_reports ADD CONSTRAINT post_reports_post_id_fkey FOREIGN KEY (post_id) REFERENCES posts(id) ON DELETE SET NULL;
