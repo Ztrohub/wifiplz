@@ -40,6 +40,31 @@ const issueToken = (userId) => jwt.sign({ sub: userId }, jwtSecret(), { expiresI
 
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
+// Google profile photos, served from this API so the share card can draw them (a canvas needs CORS).
+// Only https links on googleusercontent.com are fetched.
+router.get(
+  '/avatar',
+  wrap(async (req, res) => {
+    let target;
+    try {
+      target = new URL(String(req.query.u || ''));
+    } catch {
+      throw httpError(400, 'Bad photo address.');
+    }
+    if (target.protocol !== 'https:' || !/(^|\.)googleusercontent\.com$/.test(target.hostname)) {
+      throw httpError(400, 'Not a Google photo.');
+    }
+    const upstream = await fetch(target, { redirect: 'follow' });
+    const type = upstream.headers.get('content-type') || '';
+    if (!upstream.ok || !type.startsWith('image/')) throw httpError(404, 'Photo not found.');
+    const bytes = Buffer.from(await upstream.arrayBuffer());
+    if (bytes.length > 512 * 1024) throw httpError(413, 'Photo is too large.');
+    res.set('Content-Type', type);
+    res.set('Cache-Control', 'public, max-age=86400');
+    res.send(bytes);
+  })
+);
+
 function httpError(status, message) {
   const err = new Error(message);
   err.status = status;

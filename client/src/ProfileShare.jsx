@@ -4,6 +4,7 @@ import { Directory, Filesystem } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
 import { Modal } from './components.jsx';
 import { useToast } from './state.jsx';
+import { API_BASE } from './api.js';
 
 // Share card: 1080 x 1350 (portrait, works for posts and as an image to upload to an Instagram or Threads story).
 // Drawn in the browser with a canvas, so nothing is sent to another service.
@@ -48,8 +49,10 @@ function wrap(ctx, text, maxWidth, maxLines = 2) {
 function loadImage(src) {
   return new Promise((resolve) => {
     if (!src) return resolve(null);
+    // Google photos come through our API: Google's own photo host does not allow the canvas to read them.
+    if (/^https:\/\/[^/]*googleusercontent\.com\//.test(src)) src = `${API_BASE}/avatar?u=${encodeURIComponent(src)}`;
     const img = new Image();
-    // Only ask for CORS on other hosts (e.g. Google avatars). Local files (the app's own assets, the badge)
+    // Only ask for CORS on other hosts (e.g. the API in the app). Local files (the app's own assets, the badge)
     // are same-origin; in the Android WebView a CORS request for them can fail silently and drop the image.
     const isLocal = src.startsWith('/') || src.startsWith(window.location.origin);
     if (!isLocal) img.crossOrigin = 'anonymous';

@@ -1,4 +1,5 @@
 const BASE = import.meta.env.VITE_API_URL || '/api';
+export const API_BASE = BASE;
 const TOKEN_KEY = 'wifiplz.token';
 const DEVICE_KEY = 'wifiplz.device';
 
