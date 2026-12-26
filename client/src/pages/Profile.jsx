@@ -245,8 +245,11 @@ export default function Profile() {
               <>
                 <button className="btn ghost small" onClick={() => setEditing(true)}>✏️ Change name</button>
                 <Modal open={editing} onClose={() => { setEditing(false); setName(me.user.displayName); }} title="Change your name">
-                  <form className="name-edit" onSubmit={saveName}>
-                    <input value={name} onChange={(e) => setName(e.target.value)} maxLength={24} minLength={2} autoFocus aria-label="Display name" />
+                  <form className="name-edit popup" onSubmit={saveName}>
+                    <label className="name-label">
+                      <span className="small muted">Display name (2 to 24 characters)</span>
+                      <input className="name-field" value={name} onChange={(e) => setName(e.target.value)} maxLength={24} minLength={2} autoFocus />
+                    </label>
                     <div className="dialog-actions">
                       <button type="button" className="btn ghost" onClick={() => { setEditing(false); setName(me.user.displayName); }}>Cancel</button>
                       <button className="btn primary" disabled={saving}>{saving ? 'Saving…' : 'Save name'}</button>
