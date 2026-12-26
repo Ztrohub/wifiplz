@@ -1130,7 +1130,7 @@ router.post(
 
 async function reportList() {
   const { rows } = await pool.query(
-    `SELECT r.id, r.reason, r.note, r.created_at, p.id AS post_id, p.ssid,
+    `SELECT r.id, r.reason, r.note, r.created_at, r.read_at, p.id AS post_id, p.ssid,
             l.name AS location_name, u.display_name AS author, ru.display_name AS reporter,
             (SELECT COUNT(*) FROM post_reports x WHERE x.post_id = p.id AND x.status = 'pending')::int AS pending_for_post
      FROM post_reports r
@@ -1138,7 +1138,6 @@ async function reportList() {
      JOIN locations l ON l.id = p.location_id
      JOIN users u ON u.id = p.user_id
      LEFT JOIN users ru ON ru.id = r.user_id
-     WHERE r.status = 'pending'
      ORDER BY r.created_at DESC
      LIMIT 300`
   );
@@ -1153,6 +1152,8 @@ async function reportList() {
     author: r.author,
     reporter: r.reporter || 'Deleted account',
     pendingForPost: r.pending_for_post,
+    readAt: r.read_at,
+    status: r.status,
   }));
 }
 
@@ -1183,7 +1184,7 @@ router.post(
   wrap(async (req, res) => {
     if (!UUID_RE.test(req.params.id)) throw httpError(404, 'Report not found.');
     await pool.query(
-      "UPDATE post_reports SET status = 'dismissed', decided_at = now() WHERE post_id = (SELECT post_id FROM post_reports WHERE id = $1) AND status = 'pending'",
+      "UPDATE post_reports SET status = 'dismissed', decided_at = now(), read_at = COALESCE(read_at, now()) WHERE post_id = (SELECT post_id FROM post_reports WHERE id = $1) AND status = 'pending'",
       [req.params.id]
     );
     res.json({ reports: await reportList() });
@@ -1240,13 +1241,12 @@ router.post(
 
 async function userReportList() {
   const { rows } = await pool.query(
-    `SELECT r.id, r.reason, r.note, r.created_at, t.id AS user_id, t.display_name AS reported,
+    `SELECT r.id, r.reason, r.note, r.created_at, r.read_at, r.status, t.id AS user_id, t.display_name AS reported,
             t.auth_type, t.banned_at, ru.display_name AS reporter,
             (SELECT COUNT(*) FROM user_reports x WHERE x.reported_user_id = t.id AND x.status = 'pending')::int AS pending_for_user
      FROM user_reports r
      JOIN users t ON t.id = r.reported_user_id
      LEFT JOIN users ru ON ru.id = r.user_id
-     WHERE r.status = 'pending'
      ORDER BY r.created_at DESC
      LIMIT 300`
   );
@@ -1260,6 +1260,8 @@ async function userReportList() {
     banned: !!r.banned_at,
     reporter: r.reporter || 'Deleted account',
     pendingForUser: r.pending_for_user,
+    readAt: r.read_at,
+    status: r.status,
   }));
 }
 
@@ -1277,7 +1279,7 @@ router.post(
   wrap(async (req, res) => {
     if (!UUID_RE.test(req.params.id)) throw httpError(404, 'Report not found.');
     await pool.query(
-      "UPDATE user_reports SET status = 'dismissed', decided_at = now() WHERE reported_user_id = (SELECT reported_user_id FROM user_reports WHERE id = $1) AND status = 'pending'",
+      "UPDATE user_reports SET status = 'dismissed', decided_at = now(), read_at = COALESCE(read_at, now()) WHERE reported_user_id = (SELECT reported_user_id FROM user_reports WHERE id = $1) AND status = 'pending'",
       [req.params.id]
     );
     res.json({ reports: await userReportList() });
@@ -1295,10 +1297,36 @@ router.post(
     if (await isAdminUser(r.reported_user_id)) throw httpError(400, "You can't ban an admin.");
     await pool.query('UPDATE users SET banned_at = now() WHERE id = $1', [r.reported_user_id]);
     await pool.query(
-      "UPDATE user_reports SET status = 'dismissed', decided_at = now() WHERE reported_user_id = $1 AND status = 'pending'",
+      "UPDATE user_reports SET status = 'dismissed', decided_at = now(), read_at = COALESCE(read_at, now()) WHERE reported_user_id = $1 AND status = 'pending'",
       [r.reported_user_id]
     );
     res.json({ reports: await userReportList() });
+  })
+);
+
+// ---------- Mark as read (admin inbox) ----------
+const READ_TABLES = { feedback: 'feedback', takedowns: 'takedown_requests', 'post-reports': 'post_reports', 'user-reports': 'user_reports' };
+
+router.post(
+  '/admin/read/:kind/:id',
+  requireAdmin,
+  wrap(async (req, res) => {
+    const table = READ_TABLES[req.params.kind];
+    if (!table) throw httpError(404, 'Unknown list.');
+    if (!UUID_RE.test(req.params.id)) throw httpError(404, 'Not found.');
+    await pool.query(`UPDATE ${table} SET read_at = now() WHERE id = $1 AND read_at IS NULL`, [req.params.id]);
+    res.json({ ok: true });
+  })
+);
+
+router.post(
+  '/admin/read-all/:kind',
+  requireAdmin,
+  wrap(async (req, res) => {
+    const table = READ_TABLES[req.params.kind];
+    if (!table) throw httpError(404, 'Unknown list.');
+    await pool.query(`UPDATE ${table} SET read_at = now() WHERE read_at IS NULL`);
+    res.json({ ok: true });
   })
 );
 
@@ -1308,7 +1336,7 @@ router.get(
   requireAdmin,
   wrap(async (_req, res) => {
     const { rows } = await pool.query(
-      `SELECT f.id, f.message, f.created_at, u.display_name, u.auth_type
+      `SELECT f.id, f.message, f.created_at, f.read_at, u.display_name, u.auth_type
        FROM feedback f LEFT JOIN users u ON u.id = f.user_id
        ORDER BY f.created_at DESC LIMIT 500`
     );
@@ -1319,6 +1347,7 @@ router.get(
         createdAt: r.created_at,
         from: r.display_name || 'Deleted account',
         authType: r.auth_type || null,
+        readAt: r.read_at,
       })),
     });
   })
@@ -1326,7 +1355,7 @@ router.get(
 
 async function takedownList() {
   const { rows } = await pool.query(
-    `SELECT t.id, t.note, t.owner_confirmed, t.status, t.created_at, t.decided_at,
+    `SELECT t.id, t.note, t.owner_confirmed, t.status, t.created_at, t.decided_at, t.read_at,
             l.id AS location_id, l.name AS location_name, l.taken_down_at,
             u.display_name AS requester
      FROM takedown_requests t
@@ -1342,6 +1371,7 @@ async function takedownList() {
     status: r.status,
     createdAt: r.created_at,
     decidedAt: r.decided_at,
+    readAt: r.read_at,
     requester: r.requester || 'Deleted account',
     location: { id: r.location_id, name: r.location_name, takenDown: !!r.taken_down_at },
   }));
@@ -1368,7 +1398,7 @@ router.post(
     try {
       await tx.query('BEGIN');
       await tx.query(
-        "UPDATE takedown_requests SET status = 'accepted', decided_at = now() WHERE location_id = $1 AND status = 'pending'",
+        "UPDATE takedown_requests SET status = 'accepted', decided_at = now(), read_at = COALESCE(read_at, now()) WHERE location_id = $1 AND status = 'pending'",
         [reqRow.location_id]
       );
       await tx.query('UPDATE locations SET taken_down_at = COALESCE(taken_down_at, now()) WHERE id = $1', [reqRow.location_id]);
@@ -1389,7 +1419,7 @@ router.post(
   wrap(async (req, res) => {
     if (!UUID_RE.test(req.params.id)) throw httpError(404, 'Request not found.');
     const result = await pool.query(
-      "UPDATE takedown_requests SET status = 'rejected', decided_at = now() WHERE id = $1 AND status = 'pending'",
+      "UPDATE takedown_requests SET status = 'rejected', decided_at = now(), read_at = COALESCE(read_at, now()) WHERE id = $1 AND status = 'pending'",
       [req.params.id]
     );
     if (!result.rowCount) throw httpError(409, 'This request was not found or already decided.');

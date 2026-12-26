@@ -184,3 +184,9 @@ CREATE TABLE IF NOT EXISTS user_reports (
   decided_at         TIMESTAMPTZ,
   UNIQUE (reported_user_id, user_id)
 );
+
+-- Read flags for the admin inbox (mark as read; actions mark items as read too).
+ALTER TABLE feedback ADD COLUMN IF NOT EXISTS read_at TIMESTAMPTZ;
+ALTER TABLE takedown_requests ADD COLUMN IF NOT EXISTS read_at TIMESTAMPTZ;
+ALTER TABLE post_reports ADD COLUMN IF NOT EXISTS read_at TIMESTAMPTZ;
+ALTER TABLE user_reports ADD COLUMN IF NOT EXISTS read_at TIMESTAMPTZ;

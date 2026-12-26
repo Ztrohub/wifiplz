@@ -6,6 +6,16 @@ import { timeAgo } from '../components.jsx';
 
 const STATUS_LABEL = { pending: 'Pending', accepted: 'Taken down', rejected: 'Rejected' };
 
+// Unread items first, oldest first. Read items go below, newest first, and are greyed out.
+function sortInbox(items) {
+  if (!items) return items;
+  const unread = items.filter((i) => !i.readAt).sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
+  const read = items.filter((i) => i.readAt).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  return [...unread, ...read];
+}
+
+const unreadOf = (items) => (items || []).filter((i) => !i.readAt).length;
+
 export default function Admin() {
   const { me } = useAuth();
   const { toast, dialog } = useToast();
@@ -34,6 +44,27 @@ export default function Admin() {
       api('/admin/user-reports').then((d) => setUserReports(d.reports)).catch((e) => setError(e.message));
     } else loadFeedback();
   }, [me, tab, loadTakedowns, loadFeedback]);
+
+  // Marks one item as read (the server keeps the flag; the list is updated here straight away).
+  const markRead = async (kind, id, setList) => {
+    try {
+      await api(`/admin/read/${kind}/${id}`, { method: 'POST' });
+      const now = new Date().toISOString();
+      setList((list) => list?.map((i) => (i.id === id ? { ...i, readAt: now } : i)));
+    } catch (err) {
+      toast({ type: 'error', title: 'Could not mark as read', message: err.message });
+    }
+  };
+
+  const markAllRead = async (kind, setList) => {
+    try {
+      await api(`/admin/read-all/${kind}`, { method: 'POST' });
+      const now = new Date().toISOString();
+      setList((list) => list?.map((i) => (i.readAt ? i : { ...i, readAt: now })));
+    } catch (err) {
+      toast({ type: 'error', title: 'Could not mark as read', message: err.message });
+    }
+  };
 
   const decideReport = async (r, action) => {
     setBusy(r.id);
@@ -123,6 +154,22 @@ export default function Admin() {
     });
   };
 
+  const markAllButton = (count, onClick) => (
+    <div className="inbox-bar">
+      <button className="btn ghost small" disabled={!count} onClick={onClick}>✓ Mark all as read ({count})</button>
+    </div>
+  );
+
+  const markOneButton = (item, kind, setList) =>
+    !item.readAt && (
+      <button className="btn ghost small" onClick={() => markRead(kind, item.id, setList)}>✓ Mark as read</button>
+    );
+
+  const takedownSorted = sortInbox(takedowns);
+  const feedbackSorted = sortInbox(feedback);
+  const reportsSorted = sortInbox(reports);
+  const userReportsSorted = sortInbox(userReports);
+
   return (
     <div className="page admin">
       <h1 className="page-title">Admin</h1>
@@ -139,12 +186,13 @@ export default function Admin() {
 
       {tab === 'takedowns' && (
         <div className="post-list">
+          {markAllButton(unreadOf(takedowns), () => markAllRead('takedowns', setTakedowns))}
           {takedowns === null && !error && <div className="card skeleton tall" />}
           {takedowns && takedowns.length === 0 && (
             <div className="card empty"><div className="big-emoji">🎉</div><h3>No takedown requests</h3></div>
           )}
-          {takedowns?.map((t) => (
-            <article key={t.id} className="card admin-item">
+          {takedownSorted?.map((t) => (
+            <article key={t.id} className={`card admin-item${t.readAt ? ' inbox-read' : ''}`}>
               <header className="admin-item-head">
                 <div>
                   <Link className="location-name-link" to={`/location/${t.location.id}`}>{t.location.name}</Link>
@@ -156,12 +204,15 @@ export default function Admin() {
               </header>
               <p className="small muted">{t.ownerConfirmed ? '✔ Requester confirmed ownership' : '⚠ Ownership not confirmed'}</p>
               <blockquote className="takedown-note">{t.note}</blockquote>
-              {t.status === 'pending' && (
-                <div className="manage-row">
-                  <button className="btn ghost small" disabled={busy === t.id} onClick={() => decide(t, 'reject')}>Reject takedown</button>
-                  <button className="btn danger small" disabled={busy === t.id} onClick={() => askAccept(t)}>Accept takedown</button>
-                </div>
-              )}
+              <div className="manage-row">
+                {t.status === 'pending' && (
+                  <>
+                    <button className="btn ghost small" disabled={busy === t.id} onClick={() => decide(t, 'reject')}>Reject takedown</button>
+                    <button className="btn danger small" disabled={busy === t.id} onClick={() => askAccept(t)}>Accept takedown</button>
+                  </>
+                )}
+                {markOneButton(t, 'takedowns', setTakedowns)}
+              </div>
             </article>
           ))}
         </div>
@@ -176,12 +227,13 @@ export default function Admin() {
           </div>
           {reportKind === 'posts' && (
             <>
+              {markAllButton(unreadOf(reports), () => markAllRead('post-reports', setReports))}
               {reports === null && !error && <div className="card skeleton tall" />}
               {reports && reports.length === 0 && (
                 <div className="card empty"><div className="big-emoji">✅</div><h3>No password reports</h3></div>
               )}
-              {reports?.map((r) => (
-                <article key={r.id} className="card takedown-card">
+              {reportsSorted?.map((r) => (
+                <article key={r.id} className={`card takedown-card${r.readAt ? ' inbox-read' : ''}`}>
                   <div className="row-between wrap">
                     <strong>{r.reason}</strong>
                     <span className="muted small">{timeAgo(r.createdAt)}</span>
@@ -193,8 +245,13 @@ export default function Admin() {
                   </p>
                   {r.note && <blockquote className="takedown-note">{r.note}</blockquote>}
                   <div className="takedown-actions">
-                    <button className="btn ghost small" disabled={busy === r.id} onClick={() => decideReport(r, 'dismiss')}>Dismiss</button>
-                    <button className="btn danger small" disabled={busy === r.id} onClick={() => askDeleteReport(r)}>Delete password</button>
+                    {r.status === 'pending' && (
+                      <>
+                        <button className="btn ghost small" disabled={busy === r.id} onClick={() => decideReport(r, 'dismiss')}>Dismiss</button>
+                        <button className="btn danger small" disabled={busy === r.id} onClick={() => askDeleteReport(r)}>Delete password</button>
+                      </>
+                    )}
+                    {markOneButton(r, 'post-reports', setReports)}
                   </div>
                 </article>
               ))}
@@ -202,12 +259,13 @@ export default function Admin() {
           )}
           {reportKind === 'accounts' && (
             <>
+              {markAllButton(unreadOf(userReports), () => markAllRead('user-reports', setUserReports))}
               {userReports === null && !error && <div className="card skeleton tall" />}
               {userReports && userReports.length === 0 && (
                 <div className="card empty"><div className="big-emoji">✅</div><h3>No account reports</h3></div>
               )}
-              {userReports?.map((r) => (
-                <article key={r.id} className="card takedown-card">
+              {userReportsSorted?.map((r) => (
+                <article key={r.id} className={`card takedown-card${r.readAt ? ' inbox-read' : ''}`}>
                   <div className="row-between wrap">
                     <strong>{r.reason}</strong>
                     <span className="muted small">{timeAgo(r.createdAt)}</span>
@@ -218,8 +276,13 @@ export default function Admin() {
                   </p>
                   {r.note && <blockquote className="takedown-note">{r.note}</blockquote>}
                   <div className="takedown-actions">
-                    <button className="btn ghost small" disabled={busy === r.id} onClick={() => decideUserReport(r, 'dismiss')}>Dismiss</button>
-                    {!r.banned && <button className="btn danger small" disabled={busy === r.id} onClick={() => askBanUser(r)}>Ban player</button>}
+                    {r.status === 'pending' && (
+                      <>
+                        <button className="btn ghost small" disabled={busy === r.id} onClick={() => decideUserReport(r, 'dismiss')}>Dismiss</button>
+                        {!r.banned && <button className="btn danger small" disabled={busy === r.id} onClick={() => askBanUser(r)}>Ban player</button>}
+                      </>
+                    )}
+                    {markOneButton(r, 'user-reports', setUserReports)}
                   </div>
                 </article>
               ))}
@@ -230,17 +293,19 @@ export default function Admin() {
 
       {tab === 'feedback' && (
         <div className="post-list">
+          {markAllButton(unreadOf(feedback), () => markAllRead('feedback', setFeedback))}
           {feedback === null && !error && <div className="card skeleton tall" />}
           {feedback && feedback.length === 0 && (
             <div className="card empty"><div className="big-emoji">📭</div><h3>No feedback yet</h3></div>
           )}
-          {feedback?.map((f) => (
-            <article key={f.id} className="card admin-item">
+          {feedbackSorted?.map((f) => (
+            <article key={f.id} className={`card admin-item${f.readAt ? ' inbox-read' : ''}`}>
               <header className="admin-item-head">
                 <strong>{f.from}</strong>
                 <span className="small muted">{timeAgo(f.createdAt)}</span>
               </header>
               <p className="feedback-text">{f.message}</p>
+              <div className="manage-row">{markOneButton(f, 'feedback', setFeedback)}</div>
             </article>
           ))}
         </div>
