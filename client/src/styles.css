@@ -715,3 +715,21 @@ a.admin-pill:hover { border-color: var(--primary); }
 
 /* Native ad card on the location page: its own card, with clear space from the vote and copy buttons */
 .native-ad-wrap { margin-top: 0.9rem; }
+
+/* Pull-to-refresh indicator (shown while pulling down from the top of a page) */
+.ptr {
+  position: fixed;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 300;
+  background: var(--surface);
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  box-shadow: var(--shadow);
+  padding: 0.35rem 0.9rem;
+  font-size: 0.85rem;
+  pointer-events: none;
+  white-space: nowrap;
+}

@@ -1,4 +1,5 @@
-import { Suspense, lazy, useEffect } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
+import PullToRefresh from './PullToRefresh.jsx';
 import { BrowserRouter, Link, Route, Routes, useLocation } from 'react-router-dom';
 import { AuthProvider, ToastProvider, useAuth } from './state.jsx';
 import { BottomNav, ConfettiLayer, Navbar } from './components.jsx';
@@ -30,6 +31,9 @@ function ScrollToTop() {
 function Shell() {
   const { ready } = useAuth();
   const location = useLocation();
+  // Pull-to-refresh bumps this key: the page remounts and loads its data again.
+  const [refreshKey, setRefreshKey] = useState(0);
+  const refresh = useCallback(() => setRefreshKey((k) => k + 1), []);
 
   return (
     <TourProvider>
@@ -37,7 +41,8 @@ function Shell() {
       <div className="bg-grid" aria-hidden />
       <ScrollToTop />
       <Navbar />
-      <main key={location.pathname} className="page-enter">
+      <PullToRefresh onRefresh={refresh} />
+      <main key={`${location.pathname}|${refreshKey}`} className="page-enter">
         {!ready ? (
           <div className="page loading">
             <div className="loader" />
