@@ -712,3 +712,6 @@ a.admin-pill:hover { border-color: var(--primary); }
 .terms-card h2 { margin: 0 0 10px; }
 .terms-card p { line-height: 1.5; }
 .terms-links { font-size: 0.95rem; }
+
+/* Native ad card on the location page: its own card, with clear space from the vote and copy buttons */
+.native-ad-wrap { margin-top: 0.9rem; }

@@ -152,8 +152,12 @@ export default function Location() {
             {data?.posts.map((post, i) => (
               <Fragment key={post.id}>
                 <PostCard post={post} index={i} />
-                {/* One trial ad card after the sixth password (Android app only). */}
-                {i === 5 && <NativeAdCard slotKey="location-after-6" />}
+                {/* One ad card of its own right below the first password (Android app only). */}
+                {i === 0 && (
+                  <div className="native-ad-wrap">
+                    <NativeAdCard slotKey="location-after-first" />
+                  </div>
+                )}
               </Fragment>
             ))}
           </div>
