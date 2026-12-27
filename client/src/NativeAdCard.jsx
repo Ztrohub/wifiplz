@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { NativeAdFeed, NativeAdTemplate } from '@capacitor-community/admob';
-import { adsEnabled, gatherConsent } from './ads.js';
+import { adsEnabled, gatherConsent, loadAdConfig } from './ads.js';
 
 // A small native ad card between password cards (Android app only). The ad is drawn by the Google SDK above the
 // web page, so it is paused while a popup is open, and it is removed when the page closes.
@@ -33,6 +33,7 @@ export default function NativeAdCard({ slotKey }) {
     let observer = null;
 
     (async () => {
+      if (!(await loadAdConfig()).native) return;
       if (!(await gatherConsent())) return;
       try {
         const feed = await NativeAdFeed.create({

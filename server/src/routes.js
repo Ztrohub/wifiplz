@@ -1583,4 +1583,36 @@ router.delete(
   })
 );
 
+// Which ad types the Android app may show. Read by the app on start; changed by admins without a new APK.
+const AD_DEFAULTS = { native: false, interstitial: true };
+async function adSettings() {
+  const { rows } = await pool.query("SELECT value FROM app_settings WHERE key = 'ads'");
+  return { ...AD_DEFAULTS, ...(rows[0]?.value || {}) };
+}
+
+router.get(
+  '/ads/config',
+  wrap(async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.json(await adSettings());
+  })
+);
+
+router.put(
+  '/admin/ads',
+  requireAdmin,
+  wrap(async (req, res) => {
+    const { native, interstitial } = req.body || {};
+    if (typeof native !== 'boolean' || typeof interstitial !== 'boolean') {
+      throw httpError(400, 'Set native and interstitial to true or false.');
+    }
+    await pool.query(
+      `INSERT INTO app_settings (key, value) VALUES ('ads', $1)
+       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
+      [JSON.stringify({ native, interstitial })]
+    );
+    res.json({ ok: true, native, interstitial });
+  })
+);
+
 export default router;

@@ -1,6 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 import { AdMob } from '@capacitor-community/admob';
 import { canShowInterstitial, isAdFresh, TERMS_VERSION } from './adsRules.js';
+import { api } from './api.js';
 
 // Interstitial ads in the Android app only. The web app never shows ads.
 // An ad is loaded quietly in the background (from the home page) and shown when the player taps through to
@@ -15,6 +16,45 @@ export const ADMOB_TEST_INTERSTITIAL_ID = 'ca-app-pub-3940256099942544/103317371
 export const INTERSTITIAL_AD_ID = ADMOB_TEST_INTERSTITIAL_ID;
 
 export const adsEnabled = () => Capacitor.isNativePlatform();
+
+// Which ad types are on. Set by admins on the server (no new APK needed). Defaults to interstitial on, native off.
+// The last value is kept on the phone, so an offline start keeps the same choice.
+const AD_CONFIG_KEY = 'wifiplz.adConfig';
+const AD_CONFIG_MAX_AGE_MS = 5 * 60 * 1000;
+const AD_CONFIG_DEFAULT = { native: false, interstitial: true };
+let adConfig = readStoredAdConfig();
+let adConfigAt = 0;
+let adConfigPromise = null;
+
+function readStoredAdConfig() {
+  try {
+    return { ...AD_CONFIG_DEFAULT, ...JSON.parse(localStorage.getItem(AD_CONFIG_KEY) || '{}') };
+  } catch {
+    return { ...AD_CONFIG_DEFAULT };
+  }
+}
+
+// Fetches the settings when they are older than five minutes. If the server cannot be reached, the stored value stays.
+export function loadAdConfig() {
+  if (!adsEnabled()) return Promise.resolve(adConfig);
+  if (Date.now() - adConfigAt < AD_CONFIG_MAX_AGE_MS) return Promise.resolve(adConfig);
+  if (!adConfigPromise) {
+    adConfigPromise = api('/ads/config', { auth: false })
+      .then((cfg) => {
+        adConfig = { ...AD_CONFIG_DEFAULT, native: cfg.native === true, interstitial: cfg.interstitial === true };
+        adConfigAt = Date.now();
+        localStorage.setItem(AD_CONFIG_KEY, JSON.stringify(adConfig));
+      })
+      .catch(() => {
+        adConfigAt = Date.now() - AD_CONFIG_MAX_AGE_MS + 60_000; // try again in a minute
+      })
+      .finally(() => {
+        adConfigPromise = null;
+      })
+      .then(() => adConfig);
+  }
+  return adConfigPromise;
+}
 
 export const termsAccepted = () => localStorage.getItem(TERMS_KEY) === TERMS_VERSION;
 export const TERMS_EVENT = 'wifiplz:terms-accepted';
@@ -82,6 +122,7 @@ export function preloadInterstitial() {
   if (!loading) {
     loading = (async () => {
       try {
+        if (!(await loadAdConfig()).interstitial) return;
         if (!(await gatherConsent())) return;
         await AdMob.prepareInterstitial({ adId: INTERSTITIAL_AD_ID, isTesting: true });
         loadedAt = Date.now();
@@ -97,6 +138,7 @@ export function preloadInterstitial() {
 
 // Shows the ready interstitial, if the rules allow it. Resolves when the ad is closed (or after a timeout).
 async function showInterstitialIfAllowed() {
+  if (!adConfig.interstitial) return false;
   const now = Date.now();
   const allowed = canShowInterstitial({ now, loadedAt, lastShownAt, consentOk });
   if (!allowed) {

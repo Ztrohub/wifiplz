@@ -208,3 +208,11 @@ ALTER TABLE post_reports ADD CONSTRAINT post_reports_post_id_fkey FOREIGN KEY (p
 ALTER TABLE post_reports ADD COLUMN IF NOT EXISTS snap_location_id UUID;
 ALTER TABLE post_reports ADD COLUMN IF NOT EXISTS snap_author_id UUID;
 ALTER TABLE post_reports ADD COLUMN IF NOT EXISTS snap_password_enc TEXT;
+
+-- Admin-controlled settings (one row per key). The ads row decides which ad types the Android app may show.
+CREATE TABLE IF NOT EXISTS app_settings (
+  key    TEXT PRIMARY KEY,
+  value  JSONB NOT NULL
+);
+INSERT INTO app_settings (key, value) VALUES ('ads', '{"native": false, "interstitial": true}')
+  ON CONFLICT (key) DO NOTHING;

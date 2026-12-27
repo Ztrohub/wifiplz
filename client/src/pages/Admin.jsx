@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { api } from '../api.js';
 import { useAuth, useToast } from '../state.jsx';
 import { timeAgo } from '../components.jsx';
+import AdSettings from './AdSettings.jsx';
 
 const STATUS_LABEL = { pending: 'Pending', accepted: 'Taken down', rejected: 'Rejected' };
 
@@ -218,6 +219,7 @@ export default function Admin() {
         <button className={tab === 'takedowns' ? 'on' : ''} onClick={() => setTab('takedowns')}>🚫 Takedowns</button>
         <button className={tab === 'feedback' ? 'on' : ''} onClick={() => setTab('feedback')}>💌 Feedback</button>
         <button className={tab === 'reports' ? 'on' : ''} onClick={() => setTab('reports')}>🚩 Reports</button>
+        <button className={tab === 'ads' ? 'on' : ''} onClick={() => setTab('ads')}>📢 Ads</button>
       </div>
 
       {error && <div className="card empty"><p className="error">{error}</p></div>}
@@ -345,6 +347,8 @@ export default function Admin() {
           )}
         </div>
       )}
+
+      {tab === 'ads' && <AdSettings />}
 
       {tab === 'feedback' && (
         <div className="post-list">
