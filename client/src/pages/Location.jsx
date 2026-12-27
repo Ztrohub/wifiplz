@@ -1,8 +1,7 @@
 import { Fragment, useEffect, useState } from 'react';
 import { Link, useLocation as useRouteLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../api.js';
-import { PostCard } from '../components.jsx';
-import NativeAdCard from '../NativeAdCard.jsx';
+import { LoadingScreen, PostCard } from '../components.jsx';
 import AddressModal from '../AddressModal.jsx';
 import TakedownModal from '../TakedownModal.jsx';
 import LocationLabels from '../LocationLabels.jsx';
@@ -71,6 +70,8 @@ export default function Location() {
       ) : (
         <Link to="/" className="back link">← Back to hotspots</Link>
       )}
+
+      {loading && !data && !error && <LoadingScreen label="Opening this location…" />}
 
       {error && (
         <div className="card empty">
@@ -152,12 +153,6 @@ export default function Location() {
             {data?.posts.map((post, i) => (
               <Fragment key={post.id}>
                 <PostCard post={post} index={i} />
-                {/* One ad card of its own right below the first password (Android app only). */}
-                {i === 0 && (
-                  <div className="native-ad-wrap">
-                    <NativeAdCard slotKey="location-after-first" />
-                  </div>
-                )}
               </Fragment>
             ))}
           </div>

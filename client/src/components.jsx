@@ -480,6 +480,16 @@ export function BottomNav() {
   );
 }
 
+// Shown while a page's data is loading, so the player sees progress instead of an empty page.
+export function LoadingScreen({ label = 'Loading…' }) {
+  return (
+    <div className="card loading-screen" role="status" aria-live="polite">
+      <div className="spinner" aria-hidden />
+      <p className="muted">{label}</p>
+    </div>
+  );
+}
+
 // Shown instead of an empty list when the page could not reach the server (offline or server down).
 // It is different from "no data yet", so people know to check their connection.
 export function ConnectionNotice({ message, onRetry, compact = false }) {

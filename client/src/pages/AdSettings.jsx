@@ -38,26 +38,13 @@ export default function AdSettings() {
         <input
           type="checkbox"
           role="switch"
-          checked={cfg.native}
-          disabled={saving}
-          onChange={(e) => save({ ...cfg, native: e.target.checked })}
-        />
-        <span>
-          <strong>Native ad cards</strong>
-          <span className="muted small"> A small "Ad" card under the first password on location pages.</span>
-        </span>
-      </label>
-      <label className="switch-row">
-        <input
-          type="checkbox"
-          role="switch"
           checked={cfg.interstitial}
           disabled={saving}
           onChange={(e) => save({ ...cfg, interstitial: e.target.checked })}
         />
         <span>
           <strong>Full-screen ads</strong>
-          <span className="muted small"> Shown before a location or bookmarks opens (at most one every 3 minutes).</span>
+          <span className="muted small"> Shown as a location or bookmarks opens (at most one every 3 minutes, and only after two taps).</span>
         </span>
       </label>
     </section>

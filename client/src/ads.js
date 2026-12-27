@@ -115,6 +115,13 @@ let loadedAt = 0;
 let loading = null;
 let lastShownAt = 0;
 
+// Every tap is counted (capture phase, so it is counted before the page reacts to it).
+let tapCount = 0;
+let tapsAtLastShown = 0;
+if (typeof document !== 'undefined') {
+  document.addEventListener('click', () => { tapCount += 1; }, { capture: true });
+}
+
 // Loads the next interstitial in the background. Safe to call often.
 export function preloadInterstitial() {
   if (!adsEnabled() || !termsAccepted()) return Promise.resolve();
@@ -140,13 +147,16 @@ export function preloadInterstitial() {
 async function showInterstitialIfAllowed() {
   if (!adConfig.interstitial) return false;
   const now = Date.now();
-  const allowed = canShowInterstitial({ now, loadedAt, lastShownAt, consentOk });
+  // The tap that opens this page is already counted, so it is left out here.
+  const actionsBefore = lastShownAt === 0 ? Infinity : tapCount - tapsAtLastShown - 1;
+  const allowed = canShowInterstitial({ now, loadedAt, lastShownAt, consentOk, actionsBefore });
   if (!allowed) {
     preloadInterstitial();
     return false;
   }
   loadedAt = 0; // this ad is used up; the next one loads below
   lastShownAt = now;
+  tapsAtLastShown = tapCount;
   try {
     await Promise.race([
       AdMob.showInterstitial({ adId: INTERSTITIAL_AD_ID }),
@@ -159,12 +169,14 @@ async function showInterstitialIfAllowed() {
   return true;
 }
 
-// For a link: returns a click handler that shows the ad first and then navigates. On the web it returns undefined,
-// so the normal link behaviour (including opening in a new tab) is kept.
+// For a link: returns a click handler that opens the page straight away and shows the ad over it if the rules allow.
+// The page shows a loading screen until its data is in, so the player never sees an empty page. On the web it returns
+// undefined, so the normal link behaviour (including opening in a new tab) is kept.
 export function withAd(navigate, to) {
   if (!adsEnabled()) return undefined;
   return (e) => {
     e?.preventDefault();
-    showInterstitialIfAllowed().finally(() => navigate(to));
+    navigate(to);
+    showInterstitialIfAllowed();
   };
 }
