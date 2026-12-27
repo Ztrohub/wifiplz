@@ -1,7 +1,12 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { api } from './api.js';
+import { Capacitor } from '@capacitor/core';
 import { useAuth } from './state.jsx';
+
+// The APK shows the guided tour once per device. This flag survives offline starts and failed saves.
+const TOUR_SEEN_KEY = 'wifiplz.tourSeen';
+const NATIVE = Capacitor.isNativePlatform();
 
 // Each step points at a visible element on the home page. Missing elements show the card without a spotlight.
 const STEPS = [
@@ -38,6 +43,7 @@ export function TourProvider({ children }) {
   const finish = useCallback(async () => {
     dismissed.current = true;
     setActive(false);
+    if (NATIVE) localStorage.setItem(TOUR_SEEN_KEY, '1');
     if (me && !me.user.tourDone) {
       try {
         await api('/me/tour-done', { method: 'POST' });
@@ -62,6 +68,7 @@ export function TourProvider({ children }) {
   // First visit: users who never finished the tour see it once on the home page.
   useEffect(() => {
     if (!ready || !me || me.user.tourDone || active || dismissed.current || location.pathname !== '/') return undefined;
+    if (NATIVE && localStorage.getItem(TOUR_SEEN_KEY)) return undefined;
     const t = setTimeout(() => setActive(true), 900);
     return () => clearTimeout(t);
   }, [ready, me, active, location.pathname]);
