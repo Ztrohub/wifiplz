@@ -235,7 +235,7 @@ async function queryPosts(where, params, deviceId, viewerId = null) {
   const deviceParam = `$${params.length + 1}`;
   const viewerParam = `$${params.length + 2}`;
   const { rows } = await pool.query(
-    `SELECT p.id, p.ssid, p.password_enc, p.address, p.created_at, p.user_id,
+    `SELECT p.id, p.ssid, p.password_enc, p.username_enc, p.address, p.created_at, p.user_id,
             l.id AS location_id, l.name AS location_name, ${TOP_ADDRESS('l')} AS location_address,
             u.display_name, u.auth_type, u.avatar_url,
             COALESCE(SUM(POWER(0.5, EXTRACT(EPOCH FROM (now() - v.created_at)) / 86400.0 / 14)) FILTER (WHERE v.value = 1), 0)::float8 AS up_w,
@@ -261,6 +261,9 @@ async function queryPosts(where, params, deviceId, viewerId = null) {
       id: r.id,
       ssid: r.ssid,
       password: decryptPassword(r.password_enc),
+      // The login username is shown only with the password (the client hides both until the ad is watched).
+      usesUsername: !!r.username_enc,
+      username: r.username_enc ? decryptPassword(r.username_enc) : null,
       address: r.address,
       createdAt: r.created_at,
       location: { id: r.location_id, name: r.location_name, address: r.location_address },
@@ -874,6 +877,15 @@ router.post(
 );
 
 // ---------- Posts ----------
+// Optional username. Only used when the sharer switched "this Wi-Fi uses a username" on; then it is required.
+// Returns the trimmed username, or null when the switch is off.
+function usernameFrom(body) {
+  if (body.usesUsername !== true) return null;
+  const username = String(body.username || '').trim();
+  if (username.length < 1 || username.length > 64) throw httpError(400, 'Username must be 1 to 64 characters.');
+  return username;
+}
+
 router.post(
   '/posts',
   auth(true),
@@ -885,6 +897,7 @@ router.post(
     const address = String(b.address || '').trim().replace(/\s+/g, ' ');
     const ssid = String(b.ssid || '').trim();
     const password = String(b.password || '');
+    const username = usernameFrom(b);
 
     if (locationName.length < 2 || locationName.length > 80) throw httpError(400, 'Location name must be 2 to 80 characters.');
     if (address && (address.length < 5 || address.length > 200)) throw httpError(400, 'Address must be 5 to 200 characters.');
@@ -947,9 +960,16 @@ router.post(
     try {
       post = (
         await pool.query(
-          `INSERT INTO posts (location_id, user_id, ssid, password_enc, dedupe_key)
-           VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-          [location.id, req.userId, ssid, encryptPassword(password), dedupeKey(location.id, ssid, password)]
+          `INSERT INTO posts (location_id, user_id, ssid, password_enc, dedupe_key, username_enc)
+           VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+          [
+            location.id,
+            req.userId,
+            ssid,
+            encryptPassword(password),
+            dedupeKey(location.id, ssid, password),
+            username === null ? null : encryptPassword(username),
+          ]
         )
       ).rows[0];
     } catch (err) {
@@ -982,15 +1002,17 @@ router.patch(
 
     const ssid = String(req.body?.ssid || '').trim();
     const password = String(req.body?.password || '');
+    const username = usernameFrom(req.body || {});
     if (ssid.length < 1 || ssid.length > 32) throw httpError(400, 'SSID must be 1 to 32 characters.');
     if (password.length < 1 || password.length > 128) throw httpError(400, 'Password must be 1 to 128 characters.');
 
     try {
-      await pool.query('UPDATE posts SET ssid = $2, password_enc = $3, dedupe_key = $4 WHERE id = $1', [
+      await pool.query('UPDATE posts SET ssid = $2, password_enc = $3, dedupe_key = $4, username_enc = $5 WHERE id = $1', [
         req.params.id,
         ssid,
         encryptPassword(password),
         dedupeKey(post.location_id, ssid, password),
+        username === null ? null : encryptPassword(username),
       ]);
     } catch (err) {
       if (err.code === '23505') {

@@ -31,6 +31,9 @@ export default function NewPost() {
   const [savedRegion, setSavedRegion] = useState(null); // region the location has now (to detect corrections)
   const [ssid, setSsid] = useState('');
   const [password, setPassword] = useState('');
+  // Optional login username. Off by default; when on, the username field is required.
+  const [usesUsername, setUsesUsername] = useState(false);
+  const [username, setUsername] = useState('');
   const [matches, setMatches] = useState([]);
   const [similar, setSimilar] = useState([]);
   const [focused, setFocused] = useState(false);
@@ -138,6 +141,7 @@ export default function NewPost() {
     if (locationName.trim().length < 2) next.location = 'Pick or type a location name.';
     if (!ssid.trim()) next.ssid = 'SSID (network name) is required.';
     if (!password) next.password = 'Password is required.';
+    if (usesUsername && !username.trim()) next.username = 'Username is required when this Wi-Fi uses one.';
     if (Object.keys(next).length) return failValidation(next, 'Fill in the highlighted fields.');
 
     if (TURNSTILE_SITE_KEY && !turnstileToken) {
@@ -149,7 +153,17 @@ export default function NewPost() {
       // Address and region go together: a changed address or region becomes one correction suggestion.
       const res = await api('/posts', {
         method: 'POST',
-        body: { locationId, locationName: locationName.trim(), address: address.trim(), ssid: ssid.trim(), password, region: region.countryId ? region : null, turnstileToken },
+        body: {
+          locationId,
+          locationName: locationName.trim(),
+          address: address.trim(),
+          ssid: ssid.trim(),
+          password,
+          usesUsername,
+          username: usesUsername ? username.trim() : '',
+          region: region.countryId ? region : null,
+          turnstileToken,
+        },
       });
       toast({ type: 'success', title: 'Password shared!', message: `+10 EXP for posting. Thanks for sharing at ${res.locationName}.`, icon: '🎉' });
       burst();
@@ -291,6 +305,40 @@ export default function NewPost() {
           </div>
           {errors.password && <small className="error">{errors.password}</small>}
         </label>
+
+        <label className="switch-row">
+          <input
+            type="checkbox"
+            role="switch"
+            checked={usesUsername}
+            onChange={(e) => {
+              setUsesUsername(e.target.checked);
+              if (!e.target.checked) setErrors((x) => ({ ...x, username: undefined }));
+            }}
+          />
+          <span>
+            <strong>This Wi-Fi uses a username to log in</strong>
+            <small className="muted">Turn on if people need a username as well as the password.</small>
+          </span>
+        </label>
+
+        {usesUsername && (
+          <label className="field">
+            <span>Username</span>
+            <input
+              value={username}
+              onChange={(e) => {
+                setUsername(e.target.value);
+                setErrors((x) => ({ ...x, username: undefined }));
+              }}
+              placeholder="Wi-Fi username"
+              maxLength={64}
+              autoComplete="off"
+              className={errors.username ? 'invalid' : ''}
+            />
+            {errors.username && <small className="error">{errors.username}</small>}
+          </label>
+        )}
 
         {TURNSTILE_SITE_KEY && <div ref={turnstileRef} className="turnstile-box" />}
         {TURNSTILE_SITE_KEY && !turnstileToken && <p className="small muted">Finish the security check above to enable sharing.</p>}

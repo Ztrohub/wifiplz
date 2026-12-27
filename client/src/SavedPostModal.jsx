@@ -48,6 +48,12 @@ export default function SavedPostModal({ post, onClose }) {
         </div>
         {/* The password and everything that reveals it stay behind the ad gate. */}
         <PasswordGate>
+          {post.usesUsername && (
+            <div className="detail-row">
+              <span className="detail-label">Username</span>
+              <code className="pw big">{post.username}</code>
+            </div>
+          )}
           <div className="detail-row">
             <span className="detail-label">Password</span>
             <code className="pw big">{post.password}</code>

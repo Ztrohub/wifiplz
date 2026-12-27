@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNativeGoogle, nativeGoogleCredential } from './nativeGoogle.js';
 import PasswordGate from './PasswordGate.jsx';
+import { isPasswordUnlocked } from './ads.js';
+
+// The login username is hidden with the password until the ad is watched (on web it is always shown).
+const usernameText = (post) => (isPasswordUnlocked() ? post.username : '🔒 Watch ad to see');
 import { Link, NavLink } from 'react-router-dom';
 import ReportModal, { REPORT_REASONS } from './ReportModal.jsx';
 import Portal from './Portal.jsx';
@@ -322,9 +326,13 @@ export function PostCard({ post: initial, showLocation = false, index = 0, manag
                 <h4 className="post-location-title"><Link className="location-name-link" to={`/location/${post.location.id}`}>{post.location.name}</Link></h4>
                 {post.location.address && <p className="muted small location-address" title={post.location.address}>{shortAddress(post.location.address)}</p>}
                 <p className="small post-sid"><span className="field-label">SID:</span> {post.ssid}</p>
+                {post.usesUsername && <p className="small post-sid"><span className="field-label">Username:</span> {usernameText(post)}</p>}
               </>
             ) : (
-              <h4><span className="field-label">SID:</span> {post.ssid}</h4>
+              <>
+                <h4><span className="field-label">SID:</span> {post.ssid}</h4>
+                {post.usesUsername && <h4><span className="field-label">Username:</span> {usernameText(post)}</h4>}
+              </>
             )}
           </div>
         </div>

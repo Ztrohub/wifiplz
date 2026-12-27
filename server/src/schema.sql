@@ -54,6 +54,9 @@ CREATE TABLE IF NOT EXISTS user_achievements (
 ALTER TABLE posts ADD COLUMN IF NOT EXISTS dedupe_key TEXT;
 CREATE UNIQUE INDEX IF NOT EXISTS posts_dedupe_idx ON posts (dedupe_key) WHERE dedupe_key IS NOT NULL;
 
+-- Optional login username for networks that need one. Encrypted like the password. NULL means no username.
+ALTER TABLE posts ADD COLUMN IF NOT EXISTS username_enc TEXT;
+
 -- Bookmarks: private to the user who saved them.
 CREATE TABLE IF NOT EXISTS bookmarks (
   user_id     UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
