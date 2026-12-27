@@ -46,6 +46,11 @@ export default function Home() {
   const [searchDraft, setSearchDraft] = useState({});
   const regionLabel = regionText(region);
 
+  // The location page code is loaded in the background, so a tap does not wait for the download.
+  useEffect(() => {
+    import('./Location.jsx');
+  }, []);
+
   // Bookmarks shown at the very top of home
   const loadSaved = useCallback(() => {
     if (!me) return;

@@ -7,7 +7,7 @@ import TakedownModal from '../TakedownModal.jsx';
 import LocationLabels from '../LocationLabels.jsx';
 import { regionText } from '../RegionPicker.jsx';
 import { useAuth, useToast } from '../state.jsx';
-import { takeAdFlow } from '../ads.js';
+import { startAdFlow } from '../ads.js';
 
 export default function Location() {
   const { id } = useParams();
@@ -56,7 +56,7 @@ export default function Location() {
 
   useEffect(() => {
     setLoading(true);
-    load(takeAdFlow(routeLocation.state));
+    load(startAdFlow(routeLocation.state));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, sort]);
 

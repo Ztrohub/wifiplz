@@ -149,11 +149,9 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // One ad flow per tap on a location or bookmarks link. It waits (briefly) for the ad to be ready, shows it when the
 // rules allow, and resolves when the ad is closed (or skipped). It never rejects.
-async function runInterstitialFlow() {
+async function runInterstitialFlow(actionsBefore) {
   try {
     if (!adConfig.interstitial) return;
-    // The tap that opens this page is already counted, so it is left out of the tap rule.
-    const actionsBefore = lastShownAt === 0 ? Infinity : tapCount - tapsAtLastShown - 1;
     // Give a loading ad a moment; if it is not ready in time, the page opens without an ad.
     await Promise.race([preloadInterstitial(), wait(AD_READY_WAIT_MS)]);
     const now = Date.now();
@@ -173,8 +171,8 @@ async function runInterstitialFlow() {
   }
 }
 
-// Holds the flow for the location page that the next navigation opens (see takeAdFlow).
-let pendingFlow = null;
+// Taps by the player before the tap that opened the next page (set at click time, used by startAdFlow).
+let pendingActions = null;
 
 // For a link: returns a click handler that starts the ad flow and opens the page. The page keeps its loading screen
 // until the ad flow is finished, so no content shows before the ad. On the web it returns undefined, so the normal
@@ -183,15 +181,17 @@ export function withAd(navigate, to) {
   if (!adsEnabled()) return undefined;
   return (e) => {
     e?.preventDefault();
-    pendingFlow = runInterstitialFlow();
+    // The tap that opens this page is already counted; it is left out of the tap rule.
+    pendingActions = lastShownAt === 0 ? Infinity : tapCount - tapsAtLastShown - 1;
     navigate(to, { state: { adFlow: true } });
   };
 }
 
-// The location page calls this on load: it gets the ad flow of the tap that opened it, if there is one.
-export function takeAdFlow(state) {
-  if (!state?.adFlow || !pendingFlow) return null;
-  const flow = pendingFlow;
-  pendingFlow = null;
-  return flow;
+// The location page calls this once its loading card is on screen. It starts the ad flow of the tap that opened
+// the page (if there is one) and returns it, so the page waits for it. Returns null for any other visit.
+export function startAdFlow(state) {
+  if (!state?.adFlow || pendingActions === null) return null;
+  const actionsBefore = pendingActions;
+  pendingActions = null;
+  return runInterstitialFlow(actionsBefore);
 }

@@ -18,7 +18,8 @@ function SidGrid({ post, compact = false }) {
     </div>
   );
 }
-import { Link, NavLink } from 'react-router-dom';
+import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { withAd } from './ads.js';
 import ReportModal, { REPORT_REASONS } from './ReportModal.jsx';
 import Portal from './Portal.jsx';
 import { QRCodeSVG } from 'qrcode.react';
@@ -246,6 +247,7 @@ export function ConfettiLayer() {
 /* ============================ POST CARD ============================ */
 // manage: show Edit / Delete (your own posts). The parent handles both, via onEdit / onDelete.
 export function PostCard({ post: initial, showLocation = false, index = 0, manage = false, onEdit, onDelete }) {
+  const navigate = useNavigate();
   const { me, refresh } = useAuth();
   const { toast, celebrate, openQr, dialog } = useToast();
   const [gone, setGone] = useState(false);
@@ -348,7 +350,7 @@ export function PostCard({ post: initial, showLocation = false, index = 0, manag
           <div className="post-title">
             {showLocation ? (
               <>
-                <h4 className="post-location-title"><Link className="location-name-link" to={`/location/${post.location.id}`}>{post.location.name}</Link></h4>
+                <h4 className="post-location-title"><Link className="location-name-link" to={`/location/${post.location.id}`} onClick={withAd(navigate, `/location/${post.location.id}`)}>{post.location.name}</Link></h4>
                 {post.location.address && <p className="muted small location-address" title={post.location.address}>{shortAddress(post.location.address)}</p>}
                 <SidGrid compact post={post} />
               </>
