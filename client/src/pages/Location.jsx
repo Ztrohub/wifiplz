@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { Link, useLocation as useRouteLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../api.js';
 import { PostCard } from '../components.jsx';
+import NativeAdCard from '../NativeAdCard.jsx';
 import AddressModal from '../AddressModal.jsx';
 import TakedownModal from '../TakedownModal.jsx';
 import LocationLabels from '../LocationLabels.jsx';
@@ -149,7 +150,11 @@ export default function Location() {
 
           <div className="post-list">
             {data?.posts.map((post, i) => (
-              <PostCard key={post.id} post={post} index={i} />
+              <Fragment key={post.id}>
+                <PostCard post={post} index={i} />
+                {/* One trial ad card after the sixth password (Android app only). */}
+                {i === 5 && <NativeAdCard slotKey="location-after-6" />}
+              </Fragment>
             ))}
           </div>
 
