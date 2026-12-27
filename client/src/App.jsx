@@ -10,10 +10,12 @@ const Profile = lazy(() => import('./pages/Profile.jsx'));
 const Bookmarks = lazy(() => import('./pages/Bookmarks.jsx'));
 const Feedback = lazy(() => import('./pages/Feedback.jsx'));
 const Admin = lazy(() => import('./pages/Admin.jsx'));
+const DeleteAccount = lazy(() => import('./pages/Legal.jsx').then((m) => ({ default: m.DeleteAccount })));
 const Contact = lazy(() => import('./pages/Legal.jsx').then((m) => ({ default: m.Contact })));
 const Privacy = lazy(() => import('./pages/Legal.jsx').then((m) => ({ default: m.Privacy })));
 const Terms = lazy(() => import('./pages/Legal.jsx').then((m) => ({ default: m.Terms })));
 import CookieBanner from './CookieBanner.jsx';
+import TermsGate from './TermsGate.jsx';
 import { TourProvider } from './tour.jsx';
 import QrLayer from './QrLayer.jsx';
 
@@ -53,6 +55,7 @@ function Shell() {
             <Route path="/privacy" element={<Privacy />} />
             <Route path="/terms" element={<Terms />} />
             <Route path="/contact" element={<Contact />} />
+            <Route path="/delete-account" element={<DeleteAccount />} />
             <Route path="/me" element={<Profile />} />
             <Route path="/user/:id" element={<Profile />} />
             <Route
@@ -77,6 +80,7 @@ function Shell() {
         <Link to="/contact">Contact</Link>
       </footer>
       <CookieBanner />
+      <TermsGate />
       <BottomNav />
       <ConfettiLayer />
       <QrLayer />

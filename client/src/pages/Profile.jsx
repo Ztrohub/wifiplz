@@ -9,6 +9,7 @@ import RegionPicker, { regionText } from '../RegionPicker.jsx';
 import { ProfileShareModal } from '../ProfileShare.jsx';
 import UseMyLocation from '../UseMyLocation.jsx';
 import ReportModal, { USER_REPORT_REASONS } from '../ReportModal.jsx';
+import { adsEnabled, openAdPrivacyChoices } from '../ads.js';
 
 // Your default region (used when searching). Change it any time.
 function RegionEditor({ region, onSaved }) {
@@ -124,6 +125,26 @@ export default function Profile() {
       },
     });
 
+  // Deletes the account and all its data on the server, then starts again as a new guest on this device.
+  const askDeleteAccount = () =>
+    dialog({
+      icon: '🗑️',
+      title: 'Delete your account?',
+      message: 'Your passwords, votes, bookmarks and achievements are deleted for good. This cannot be undone.',
+      confirm: 'Delete account',
+      secondary: 'Cancel',
+      onConfirm: async () => {
+        try {
+          await api('/me', { method: 'DELETE' });
+          await logout();
+          toast({ type: 'success', title: 'Account deleted', message: 'You are a new guest now.', icon: '👋' });
+          navigate('/');
+        } catch (err) {
+          toast({ type: 'error', title: 'Could not delete the account', message: err.message });
+        }
+      },
+    });
+
   // A ban cannot be lifted, so there is no unban action.
   const toggleBan = () => {
     dialog({
@@ -222,6 +243,12 @@ export default function Profile() {
           <div className="profile-actions">
             <button className="btn ghost small" onClick={() => setSharing(true)}>📤 Share profile</button>
             {isOwn && <button className="btn ghost small" onClick={startTour}>🧭 Replay tour</button>}
+            {isOwn && adsEnabled() && (
+              <button className="btn ghost small" onClick={() => openAdPrivacyChoices().catch((err) => toast({ type: 'error', title: 'Could not open ad choices', message: err.message }))}>
+                ⚙️ Ad privacy choices
+              </button>
+            )}
+            {isOwn && me && <button className="btn ghost small danger" onClick={askDeleteAccount}>🗑️ Delete account</button>}
             {me?.user?.isAdmin && !isOwn && other && (
               other.banned
                 ? <button className="btn ghost small danger" disabled>⛔ Banned</button>

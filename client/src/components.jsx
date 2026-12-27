@@ -178,11 +178,23 @@ export function GoogleSignInButton({ onCredential, text = 'signin_with' }) {
 
 export function useGoogleLogin() {
   const { loginWithGoogle } = useAuth();
-  const { toast, celebrate, burst } = useToast();
+  const { toast, celebrate, burst, dialog } = useToast();
   return async (credential) => {
     try {
       const achievements = await loginWithGoogle(credential);
-      toast({ type: 'success', title: 'Welcome back!', message: 'Your history is saved to your Google account.', icon: '🔐' });
+      // The welcome message is shown once per device; later sign-ins only get a short confirmation.
+      if (!localStorage.getItem('wifiplz.welcomedGoogle')) {
+        localStorage.setItem('wifiplz.welcomedGoogle', '1');
+        dialog({
+          icon: '🔐',
+          title: 'Welcome!',
+          message: 'Your passwords, votes and bookmarks are saved to your Google account, so they follow you to any device.',
+          confirm: 'Got it',
+          secondary: null,
+        });
+      } else {
+        toast({ type: 'success', title: 'Signed in with Google', message: '', icon: '🔐' });
+      }
       celebrate(achievements);
       burst();
     } catch (err) {

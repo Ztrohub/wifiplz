@@ -105,14 +105,16 @@ export function Privacy() {
 
       <h2>How long we keep data</h2>
       <p>
-        We keep your data while your account exists. You cannot delete your account inside the app yet. To ask for deletion, contact
-        us and we will remove your personal data. <Placeholder>deletion timeframe to be confirmed</Placeholder>
+        We keep your data while your account exists. You can delete your account at any time, in the app or on the website (see{' '}
+        <Link to="/delete-account">How to delete your account</Link>). Deleting an account removes its posts, votes, bookmarks and
+        achievements from our live database at once. Backups are overwritten on their normal schedule.{' '}
+        <Placeholder>backup retention period to be confirmed</Placeholder>
       </p>
 
       <h2>Your choices</h2>
       <ul>
         <li>You can clear the cookie and local storage in your browser at any time. This signs you out and resets your guest identity.</li>
-        <li>You can delete your own posts in the app. To delete your account or other data, contact us.</li>
+        <li>You can delete your own posts and your whole account at any time (see <Link to="/delete-account">How to delete your account</Link>). For other data requests, contact us.</li>
         <li>If you own a location and want a password removed, you can send a takedown request from the location page.</li>
       </ul>
 
@@ -200,6 +202,35 @@ export function Contact() {
       </ul>
       <p className="muted small">
         For a takedown request, open the location and use "Request takedown" so the request is linked to that location.
+      </p>
+    </LegalPage>
+  );
+}
+
+export function DeleteAccount() {
+  return (
+    <LegalPage title="Delete your account">
+      <p>
+        You can delete your WifiPlz account and its data at any time. Deleting an account removes your posts, votes,
+        bookmarks and achievements. This cannot be undone.
+      </p>
+
+      <h2>In the Android app</h2>
+      <ol>
+        <li>Open your profile (the person icon at the bottom).</li>
+        <li>Tap <strong>Delete account</strong> and confirm.</li>
+      </ol>
+
+      <h2>On the website</h2>
+      <ol>
+        <li>Open your profile from the top menu.</li>
+        <li>Tap <strong>Delete account</strong> and confirm.</li>
+      </ol>
+
+      <h2>If you cannot sign in</h2>
+      <p>
+        Guest accounts are tied to the device they were created on. If you cannot reach the app or the website, use the{' '}
+        <Link to="/contact">contact page</Link> and we will remove the account for you.
       </p>
     </LegalPage>
   );

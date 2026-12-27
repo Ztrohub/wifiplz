@@ -1571,4 +1571,16 @@ router.post(
   })
 );
 
+// Delete the signed-in account. Its posts, votes, bookmarks, achievements and reports it made are removed by the
+// database (ON DELETE CASCADE / SET NULL). Reports about its posts are kept as snapshots where they already exist.
+router.delete(
+  '/me',
+  auth(true),
+  wrap(async (req, res) => {
+    const { rowCount } = await pool.query('DELETE FROM users WHERE id = $1', [req.userId]);
+    if (!rowCount) throw httpError(404, 'Account not found.');
+    res.json({ ok: true });
+  })
+);
+
 export default router;

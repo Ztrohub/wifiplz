@@ -110,12 +110,12 @@ export default function Home() {
     return () => clearTimeout(t);
   }, [query, regionQs]);
 
-  // Welcome popup once per browser session for guests
+  // Welcome popup for guests: once per device, the first time it is shown (not on every app start).
   useEffect(() => {
     // New users get the guided tour instead; this welcome is for returning guests.
     if (!ready || !me || me.user.authType !== 'guest' || !me.user.tourDone) return;
-    if (sessionStorage.getItem('wifiplz.welcomed')) return;
-    sessionStorage.setItem('wifiplz.welcomed', '1');
+    if (localStorage.getItem('wifiplz.welcomed')) return;
+    localStorage.setItem('wifiplz.welcomed', '1');
     dialog({
       icon: '🎮',
       title: `Welcome, ${me.user.displayName}!`,

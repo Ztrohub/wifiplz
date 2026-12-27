@@ -1,23 +1,25 @@
 import { Capacitor } from '@capacitor/core';
 import { AdMob } from '@capacitor-community/admob';
+import { canShowInterstitial, isAdFresh, TERMS_VERSION } from './adsRules.js';
 
 // Interstitial ads in the Android app only. The web app never shows ads.
 // An ad is loaded quietly in the background (from the home page) and shown when the player taps through to
-// a location or to bookmarks, just before that page opens. Rules:
-//  - at most one ad every MIN_GAP_MS;
-//  - a loaded ad that is older than AD_TTL_MS is discarded and loaded again;
-//  - if no ad is ready, the page simply opens without one;
-//  - ads are never shown on app start, while typing, or when the app closes.
+// a location or to bookmarks, just before that page opens. Rules live in adsRules.js (tested).
+// Before any ad is requested, the EU consent form is shown when required (Google UMP, via AdMob).
 
-const MIN_GAP_MS = 3 * 60 * 1000;
-const AD_TTL_MS = 60 * 60 * 1000;
 const SHOW_TIMEOUT_MS = 15000;
+const TERMS_KEY = 'wifiplz.termsVersion';
 
-// Google's public test ID. Before a release, replace it with the real AdMob interstitial ID and set isTesting to false.
+// Google's public test IDs. Before a release, replace them with the real AdMob IDs and set the test flags to false.
 export const ADMOB_TEST_INTERSTITIAL_ID = 'ca-app-pub-3940256099942544/1033173712';
 export const INTERSTITIAL_AD_ID = ADMOB_TEST_INTERSTITIAL_ID;
 
 export const adsEnabled = () => Capacitor.isNativePlatform();
+
+export const termsAccepted = () => localStorage.getItem(TERMS_KEY) === TERMS_VERSION;
+export function acceptTerms() {
+  localStorage.setItem(TERMS_KEY, TERMS_VERSION);
+}
 
 let initPromise = null;
 function initAds() {
@@ -26,19 +28,49 @@ function initAds() {
   return initPromise;
 }
 
+// Asks for consent once per app start (shows the EU form when the law requires it).
+// Resolves true only when ads may be requested. If the check fails, no ads are shown until the next start.
+let consentPromise = null;
+let consentOk = false;
+export function gatherConsent() {
+  if (!adsEnabled()) return Promise.resolve(false);
+  if (!consentPromise) {
+    consentPromise = (async () => {
+      try {
+        await initAds();
+        let info = await AdMob.requestConsentInfo({ tagForUnderAgeOfConsent: false });
+        if (info.isConsentFormAvailable && info.status === 'REQUIRED') {
+          info = await AdMob.showConsentForm();
+        }
+        consentOk = info.canRequestAds === true;
+      } catch {
+        consentOk = false;
+      }
+      return consentOk;
+    })();
+  }
+  return consentPromise;
+}
+
+// Lets the player change their ad choices later (Google requires this where consent is needed).
+export async function openAdPrivacyChoices() {
+  if (!adsEnabled()) return;
+  await initAds();
+  await AdMob.showPrivacyOptionsForm();
+}
+
 let loadedAt = 0;
 let loading = null;
 let lastShownAt = 0;
 
-const isReady = () => loadedAt > 0 && Date.now() - loadedAt < AD_TTL_MS;
-
 // Loads the next interstitial in the background. Safe to call often.
 export function preloadInterstitial() {
-  if (!adsEnabled() || isReady()) return Promise.resolve();
+  if (!adsEnabled() || !termsAccepted()) return Promise.resolve();
+  if (isAdFresh(loadedAt, Date.now())) return Promise.resolve();
   if (!loading) {
     loading = (async () => {
       try {
-        await initAds();
+        if (!(await gatherConsent())) return;
         await AdMob.prepareInterstitial({ adId: INTERSTITIAL_AD_ID, isTesting: true });
         loadedAt = Date.now();
       } catch {
@@ -53,13 +85,14 @@ export function preloadInterstitial() {
 
 // Shows the ready interstitial, if the rules allow it. Resolves when the ad is closed (or after a timeout).
 async function showInterstitialIfAllowed() {
-  if (!adsEnabled()) return false;
-  if (Date.now() - lastShownAt < MIN_GAP_MS || !isReady()) {
+  const now = Date.now();
+  const allowed = canShowInterstitial({ now, loadedAt, lastShownAt, consentOk });
+  if (!allowed) {
     preloadInterstitial();
     return false;
   }
   loadedAt = 0; // this ad is used up; the next one loads below
-  lastShownAt = Date.now();
+  lastShownAt = now;
   try {
     await Promise.race([
       AdMob.showInterstitial({ adId: INTERSTITIAL_AD_ID }),
