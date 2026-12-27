@@ -3,7 +3,7 @@ import { Link, useLocation as useRouteLocation, useNavigate, useParams } from 'r
 import { api } from '../api.js';
 import { useAuth, useToast } from '../state.jsx';
 import { useTour } from '../tour.jsx';
-import { Avatar, GoogleSignInButton, LevelBadge, Modal, PostCard, XPBar, timeAgo, useGoogleLogin } from '../components.jsx';
+import { Avatar, ConnectionNotice, GoogleSignInButton, LevelBadge, Modal, PostCard, XPBar, timeAgo, useGoogleLogin } from '../components.jsx';
 import EditPostModal from '../EditPostModal.jsx';
 import RegionPicker, { regionText } from '../RegionPicker.jsx';
 import { ProfileShareModal } from '../ProfileShare.jsx';
@@ -70,9 +70,14 @@ export default function Profile() {
   const [name, setName] = useState('');
   const [saving, setSaving] = useState(false);
   const [bookmarks, setBookmarks] = useState(null); // private: only loaded for your own profile
+  const [bookmarksError, setBookmarksError] = useState(null);
+  const [ownError, setOwnError] = useState(null);
 
   useEffect(() => {
-    if (isOwn && me) api('/me/bookmarks').then((d) => setBookmarks(d.posts)).catch(() => setBookmarks([]));
+    if (isOwn && me) {
+      setBookmarksError(null);
+      api('/me/bookmarks').then((d) => setBookmarks(d.posts)).catch((err) => setBookmarksError(err));
+    }
   }, [isOwn, me?.user?.id]);
 
   // Stats and EXP must reflect the latest actions (votes, posts) when this page opens
@@ -95,7 +100,8 @@ export default function Profile() {
 
   // Own posts
   const loadOwnPosts = useCallback(() => {
-    api('/me/posts').then((d) => setOwn(d.posts)).catch(() => setOwn([]));
+    setOwnError(null);
+    api('/me/posts').then((d) => setOwn(d.posts)).catch((err) => setOwnError(err));
   }, []);
 
   useEffect(() => {
@@ -342,7 +348,8 @@ export default function Profile() {
             <h2>🔖 Bookmarked</h2>
             <span className="muted small">Only you can see this</span>
           </div>
-          {bookmarks === null && <div className="card skeleton" />}
+          {bookmarks === null && bookmarksError && <ConnectionNotice compact message={bookmarksError.message} onRetry={() => { setBookmarksError(null); api('/me/bookmarks').then((d) => setBookmarks(d.posts)).catch((err) => setBookmarksError(err)); }} />}
+          {bookmarks === null && !bookmarksError && <div className="card skeleton" />}
           {bookmarks && bookmarks.length === 0 && <p className="muted">No bookmarks yet.</p>}
           <div className="post-list">
             {bookmarks?.map((p, i) => <PostCard key={p.id} post={p} showLocation index={i} />)}
@@ -354,7 +361,8 @@ export default function Profile() {
         <div className="section-head">
           <h2>📶 {isOwn ? 'My posts' : `${profile.user.displayName}'s posts`}</h2>
         </div>
-        {posts === null && <div className="card skeleton tall" />}
+        {posts === null && ownError && isOwn && <ConnectionNotice message={ownError.message} onRetry={loadOwnPosts} />}
+        {posts === null && !(ownError && isOwn) && <div className="card skeleton tall" />}
         {posts && posts.length === 0 && (
           <div className="card empty">
             <div className="big-emoji float">🫙</div>

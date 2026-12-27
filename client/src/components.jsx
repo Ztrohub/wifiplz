@@ -479,3 +479,16 @@ export function BottomNav() {
     </nav>
   );
 }
+
+// Shown instead of an empty list when the page could not reach the server (offline or server down).
+// It is different from "no data yet", so people know to check their connection.
+export function ConnectionNotice({ message, onRetry, compact = false }) {
+  return (
+    <div className={`card empty connection-notice${compact ? ' compact' : ''}`} role="alert">
+      {!compact && <div className="big-emoji">📡</div>}
+      <h3>No connection</h3>
+      <p className="muted">{message || 'Check your Wi-Fi or mobile data and try again.'}</p>
+      {onRetry && <button type="button" className="btn ghost small" onClick={onRetry}>Try again</button>}
+    </div>
+  );
+}

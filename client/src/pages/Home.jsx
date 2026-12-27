@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { api, GOOGLE_CLIENT_ID } from '../api.js';
+import { api, GOOGLE_CLIENT_ID, isConnectionError } from '../api.js';
 import { publicGet, cachedValue } from '../cache.js';
 import LocationLabels from '../LocationLabels.jsx';
 import { preloadInterstitial, withAd } from '../ads.js';
@@ -10,7 +10,7 @@ import RegionPicker, { regionText } from '../RegionPicker.jsx';
 import { useAuth, useToast } from '../state.jsx';
 import { useTour } from '../tour.jsx';
 import SavedPostModal from '../SavedPostModal.jsx';
-import { Avatar, GoogleSignInButton, LevelBadge, Modal, XPBar, shortAddress, useGoogleLogin } from '../components.jsx';
+import { Avatar, ConnectionNotice, GoogleSignInButton, LevelBadge, Modal, XPBar, shortAddress, useGoogleLogin } from '../components.jsx';
 
 export default function Home() {
   const { me, ready, refresh: refreshMe } = useAuth();
@@ -21,6 +21,10 @@ export default function Home() {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState(null);
   const [popular, setPopular] = useState(null);
+  const [popularError, setPopularError] = useState(null);
+  const [popularRetry, setPopularRetry] = useState(0);
+  const [savedError, setSavedError] = useState(null);
+  const [searchError, setSearchError] = useState(null);
   const [loginOpen, setLoginOpen] = useState(false);
   const [saved, setSaved] = useState(null);
   const [openSaved, setOpenSaved] = useState(null);
@@ -45,7 +49,14 @@ export default function Home() {
   // Bookmarks shown at the very top of home
   const loadSaved = useCallback(() => {
     if (!me) return;
-    api('/me/bookmarks').then((d) => setSaved(d.posts)).catch(() => setSaved([]));
+    setSavedError(null);
+    api('/me/bookmarks')
+      .then((d) => setSaved(d.posts))
+      .catch((err) => {
+        // Keep showing what we had; only say so when there is nothing to show.
+        setSavedError(err);
+        setSaved((s) => s || null);
+      });
   }, [me]);
 
   useEffect(() => {
@@ -62,10 +73,12 @@ export default function Home() {
     const key = ['popular', regionQs];
     const cached = cachedValue(key);
     if (cached) setPopular(cached.locations);
+    setPopularError(null);
     publicGet(`/locations/popular${regionQs ? `?${regionQs}` : ''}`, key)
       .then((d) => setPopular(d.locations))
-      .catch(() => !cached && setPopular([]));
-  }, [regionQs]);
+      // Without a cached list, say that we could not load it instead of showing "no hotspots yet".
+      .catch((err) => !cached && setPopularError(err));
+  }, [regionQs, popularRetry]);
 
   // First visit: ask for the default region once (skip is remembered on this device).
   useEffect(() => {
@@ -98,15 +111,21 @@ export default function Home() {
     const q = query.trim();
     if (!q) {
       setResults(null);
+      setSearchError(null);
       return;
     }
     const t = setTimeout(() => {
       const key = ['search', q, regionQs];
       const cached = cachedValue(key);
       if (cached) setResults(cached.locations);
+      setSearchError(null);
       publicGet(`/locations/search?q=${encodeURIComponent(q)}${regionQs ? `&${regionQs}` : ''}`, key)
         .then((d) => setResults(d.locations))
-        .catch(() => !cached && setResults([]));
+        .catch((err) => {
+          if (cached) return;
+          setSearchError(err);
+          setResults(null);
+        });
     }, 280);
     return () => clearTimeout(t);
   }, [query, regionQs]);
@@ -131,22 +150,23 @@ export default function Home() {
     });
   }, [termsReady, ready, me, dialog]);
 
-  const showResults = results !== null;
+  const showResults = results !== null || searchError !== null;
   const searchRef = useRef(null);
 
   return (
     <div className="page home">
-      {saved && (
+      {(saved || (savedError && isConnectionError(savedError))) && (
         <section className="saved-strip pop-in">
           <div className="section-head">
             <h2>🔖 Your bookmarks</h2>
-            {saved.length > 0 && <Link className="link small" to="/bookmarks" onClick={withAd(navigate, '/bookmarks')}>View all ({saved.length}) →</Link>}
+            {saved?.length > 0 && <Link className="link small" to="/bookmarks" onClick={withAd(navigate, '/bookmarks')}>View all ({saved.length}) →</Link>}
           </div>
-          {saved.length === 0 && (
+          {!saved && <ConnectionNotice compact message={savedError?.message} onRetry={loadSaved} />}
+          {saved && saved.length === 0 && (
             <p className="muted small saved-empty">No bookmarks yet. Tap Bookmark on any password to save it here.</p>
           )}
           <div className="saved-row">
-            {saved.slice(0, 6).map((p) => (
+            {saved?.slice(0, 6).map((p) => (
               <button key={p.id} type="button" className="card saved-tile" onClick={() => setOpenSaved(p)}>
                 <strong className="saved-tile-title">{p.location.name}</strong>
                 <span className="saved-tile-sid">SID: {p.ssid}</span>
@@ -185,7 +205,10 @@ export default function Home() {
           )}
           {showResults && (
             <div className="search-results pop-in">
-              {results.length === 0 && (
+              {searchError && !results && (
+                <ConnectionNotice compact message={searchError.message} />
+              )}
+              {results?.length === 0 && (
                 <div className="empty-mini">
                   <span>🤷</span>
                   <p>No hotspot found for “{query}” yet.</p>
@@ -194,7 +217,7 @@ export default function Home() {
                   </button>
                 </div>
               )}
-              {results.map((l, i) => (
+              {results?.map((l, i) => (
                 <Link key={l.id} to={`/location/${l.id}`} onClick={withAd(navigate, `/location/${l.id}`)} className="search-item" style={{ animationDelay: `${i * 40}ms` }}>
                   <div>
                     <strong>{l.name}</strong>
@@ -244,7 +267,10 @@ export default function Home() {
           <h2 className="tour-hot">🔥 Popular hotspots</h2>
           <span className="muted small">Most shared spots</span>
         </div>
-        {popular === null && <div className="grid">{[0, 1, 2].map((i) => <div key={i} className="card skeleton" />)}</div>}
+        {popular === null && !popularError && <div className="grid">{[0, 1, 2].map((i) => <div key={i} className="card skeleton" />)}</div>}
+        {popular === null && popularError && (
+          <ConnectionNotice message={popularError.message} onRetry={() => setPopularRetry((n) => n + 1)} />
+        )}
         {popular && popular.length === 0 && (
           <div className="card empty">
             <div className="big-emoji float">🛰️</div>

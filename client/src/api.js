@@ -31,19 +31,37 @@ export async function api(path, { method = 'GET', body, auth = true } = {}) {
   const token = getToken();
   if (auth && token) headers.Authorization = `Bearer ${token}`;
 
-  const res = await fetch(`${BASE}${path}`, {
-    method,
-    headers,
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-  });
+  let res;
+  try {
+    res = await fetch(`${BASE}${path}`, {
+      method,
+      headers,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    // The request never reached the server: no internet, or the phone is offline.
+    const err = new Error('No internet connection. Check your Wi-Fi or mobile data and try again.');
+    err.code = 'offline';
+    throw err;
+  }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
+    // A server error page (5xx, or a gateway error from the tunnel) is not the same as "no data".
+    if (res.status >= 500) {
+      const err = new Error('WifiPlz is not responding right now. Please try again in a moment.');
+      err.code = 'server';
+      err.status = res.status;
+      throw err;
+    }
     const err = new Error(data.error || 'Something went wrong. Please try again.');
     err.status = res.status;
     throw err;
   }
   return data;
 }
+
+// True when the page could not reach the server at all (offline or server down), as opposed to "no data yet".
+export const isConnectionError = (err) => err?.code === 'offline' || err?.code === 'server';
 
 export const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || '';
 // Cloudflare Turnstile site key (public). Empty means the anti-bot check is off.
