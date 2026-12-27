@@ -62,8 +62,10 @@ export default function NativeAdCard({ slotKey }) {
           return;
         }
         feedRef.current = feed;
+        // Start paused: the ad must not load and show until its whole slot fits above the bottom menu.
+        await feed.pause().catch(() => {});
 
-        let hidden = null; // last state sent to the plugin, so the same call is not repeated on every scroll event
+        let hidden = true; // last state sent to the plugin (true = paused), so the same call is not repeated on every scroll event
         const sync = () => {
           const covered = Boolean(document.querySelector(POPUP_SELECTOR)) || !slotFullyVisible(slotRef.current);
           if (covered === hidden) return;
