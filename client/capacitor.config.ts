@@ -6,6 +6,11 @@ const config: CapacitorConfig = {
   appId: 'com.wifiplz.app',
   appName: 'WifiPlz',
   webDir: 'dist-native',
+  android: {
+    // Chrome DevTools can inspect the WebView only in debug builds. Keep it off for anything shared.
+    webContentsDebuggingEnabled: false,
+    allowMixedContent: false,
+  },
 };
 
 export default config;

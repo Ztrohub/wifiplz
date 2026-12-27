@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { fileURLToPath } from 'node:url';
+import { timingSafeEqual } from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import { OAuth2Client } from 'google-auth-library';
 import { pool } from './db.js';
@@ -46,7 +47,7 @@ const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).cat
 const APK_FILE = fileURLToPath(new URL('../../builds/WifiPlz-debug.apk', import.meta.url));
 router.get('/dl/:token', (req, res) => {
   const token = process.env.APK_DOWNLOAD_TOKEN;
-  if (!token || req.params.token !== token) return res.status(404).end();
+  if (!token || !safeEqual(req.params.token, token)) return res.status(404).end();
   res.download(APK_FILE, 'WifiPlz-debug.apk');
 });
 
@@ -64,9 +65,17 @@ router.get(
     if (target.protocol !== 'https:' || !/(^|\.)googleusercontent\.com$/.test(target.hostname)) {
       throw httpError(400, 'Not a Google photo.');
     }
-    const upstream = await fetch(target, { redirect: 'follow' });
+    // Redirects are not followed: a redirect could lead the server to any other address.
+    let upstream;
+    try {
+      upstream = await fetch(target, { redirect: 'manual', signal: AbortSignal.timeout(5000) });
+    } catch {
+      throw httpError(404, 'Photo not found.');
+    }
     const type = upstream.headers.get('content-type') || '';
     if (!upstream.ok || !type.startsWith('image/')) throw httpError(404, 'Photo not found.');
+    const declared = Number(upstream.headers.get('content-length') || 0);
+    if (declared > 512 * 1024) throw httpError(413, 'Photo is too large.');
     const bytes = Buffer.from(await upstream.arrayBuffer());
     if (bytes.length > 512 * 1024) throw httpError(413, 'Photo is too large.');
     res.set('Content-Type', type);
@@ -74,6 +83,13 @@ router.get(
     res.send(bytes);
   })
 );
+
+// Constant-time string comparison, so a secret cannot be guessed letter by letter from response timing.
+function safeEqual(a, b) {
+  const left = Buffer.from(String(a));
+  const right = Buffer.from(String(b));
+  return left.length === right.length && timingSafeEqual(left, right);
+}
 
 function httpError(status, message) {
   const err = new Error(message);
@@ -204,7 +220,11 @@ async function verifyTurnstile(req) {
   if (!token) throw httpError(400, 'Please complete the security check.');
   const form = new URLSearchParams({ secret, response: token });
   if (req.ip) form.set('remoteip', req.ip);
-  const res = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', body: form });
+  const res = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+    method: 'POST',
+    body: form,
+    signal: AbortSignal.timeout(8000),
+  });
   const data = await res.json().catch(() => ({}));
   if (!data.success) throw httpError(400, 'The security check failed. Please try again.');
 }

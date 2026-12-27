@@ -1,15 +1,18 @@
-import { useEffect } from 'react';
+import { Suspense, lazy, useEffect } from 'react';
 import { BrowserRouter, Link, Route, Routes, useLocation } from 'react-router-dom';
 import { AuthProvider, ToastProvider, useAuth } from './state.jsx';
 import { BottomNav, ConfettiLayer, Navbar } from './components.jsx';
 import Home from './pages/Home.jsx';
-import Location from './pages/Location.jsx';
-import NewPost from './pages/NewPost.jsx';
-import Profile from './pages/Profile.jsx';
-import Bookmarks from './pages/Bookmarks.jsx';
-import Feedback from './pages/Feedback.jsx';
-import Admin from './pages/Admin.jsx';
-import { Contact, Privacy, Terms } from './pages/Legal.jsx';
+// Less-visited screens load on demand, so the first screen downloads less code.
+const Location = lazy(() => import('./pages/Location.jsx'));
+const NewPost = lazy(() => import('./pages/NewPost.jsx'));
+const Profile = lazy(() => import('./pages/Profile.jsx'));
+const Bookmarks = lazy(() => import('./pages/Bookmarks.jsx'));
+const Feedback = lazy(() => import('./pages/Feedback.jsx'));
+const Admin = lazy(() => import('./pages/Admin.jsx'));
+const Contact = lazy(() => import('./pages/Legal.jsx').then((m) => ({ default: m.Contact })));
+const Privacy = lazy(() => import('./pages/Legal.jsx').then((m) => ({ default: m.Privacy })));
+const Terms = lazy(() => import('./pages/Legal.jsx').then((m) => ({ default: m.Terms })));
 import CookieBanner from './CookieBanner.jsx';
 import { TourProvider } from './tour.jsx';
 import QrLayer from './QrLayer.jsx';
@@ -39,6 +42,7 @@ function Shell() {
             <p>Loading your player profile…</p>
           </div>
         ) : (
+          <Suspense fallback={<div className="page loading"><div className="loader" /></div>}>
           <Routes>
             <Route path="/" element={<Home />} />
             <Route path="/location/:id" element={<Location />} />
@@ -64,6 +68,7 @@ function Shell() {
               }
             />
           </Routes>
+          </Suspense>
         )}
       </main>
       <footer className="site-footer">

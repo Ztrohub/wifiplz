@@ -1,14 +1,39 @@
 import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
+import compression from 'compression';
+import helmet from 'helmet';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { initDb } from './db.js';
 import api from './routes.js';
+import { rateLimit } from './rateLimit.js';
 
 const app = express();
 const port = Number(process.env.PORT) || 4000;
+const isProduction = process.env.NODE_ENV === 'production';
+
+// In production the signing secret must be set. The fallback in routes.js is for local development only.
+if (isProduction && !(process.env.JWT_SECRET || process.env.APP_SECRET)) {
+  console.error('JWT_SECRET is not set. Refusing to start in production.');
+  process.exit(1);
+}
+
+// Behind the Cloudflare tunnel (or any reverse proxy) the client address is in X-Forwarded-For.
+// One trusted hop lets rate limits and Turnstile see the real visitor address.
+app.set('trust proxy', 1);
+app.disable('x-powered-by');
+
+// Security headers. The CSP is off for now: Google sign-in and Turnstile load their own scripts.
+app.use(
+  helmet({
+    contentSecurityPolicy: false,
+    crossOriginEmbedderPolicy: false,
+    crossOriginResourcePolicy: { policy: 'cross-origin' },
+  })
+);
+app.use(compression());
 
 // CLIENT_ORIGIN can list several origins, separated by commas. The Capacitor app (Android APK, iOS)
 // loads its screens from https://localhost or capacitor://localhost, so those are always allowed.
@@ -18,15 +43,33 @@ const allowedOrigins = configuredOrigins.length
   : true;
 app.use(cors({ origin: allowedOrigins }));
 app.use(express.json({ limit: '100kb' }));
+
+// Request limits per IP. The generous limit covers normal use; the auth limit slows down account creation abuse.
+app.use('/api/auth', rateLimit({ windowMs: 60_000, max: 30 }));
+app.use('/api', rateLimit({ windowMs: 60_000, max: 300 }));
 app.use('/api', api);
 
 // If a production build exists (client/dist), serve the app from the same origin.
 // Used for sharing over a tunnel: one port serves both the pages and the API.
+// Hashed files under /assets never change, so browsers and CDNs may keep them for a year.
+// index.html is always revalidated so a new build is picked up at once.
 const clientDist = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../client/dist');
 if (fs.existsSync(path.join(clientDist, 'index.html'))) {
-  app.use(express.static(clientDist, { index: 'index.html', maxAge: 0 }));
+  app.use(
+    express.static(clientDist, {
+      index: false,
+      setHeaders(res, filePath) {
+        if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+          res.set('Cache-Control', 'public, max-age=31536000, immutable');
+        } else {
+          res.set('Cache-Control', 'no-cache');
+        }
+      },
+    })
+  );
   app.use((req, res, next) => {
     if (req.method !== 'GET' || req.path.startsWith('/api')) return next();
+    res.set('Cache-Control', 'no-cache');
     res.sendFile(path.join(clientDist, 'index.html'));
   });
 }
