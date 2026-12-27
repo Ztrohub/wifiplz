@@ -1,7 +1,18 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { acceptTerms, adsEnabled, preloadInterstitial, termsAccepted } from './ads.js';
+import { acceptTerms, adsEnabled, preloadInterstitial, TERMS_EVENT, termsAccepted } from './ads.js';
 import { needsTermsAccept, TERMS_VERSION } from './adsRules.js';
+
+// True once the terms are accepted (always true on the web). Tour and welcome popups wait for this.
+export function useTermsReady() {
+  const [ready, setReady] = useState(() => !adsEnabled() || termsAccepted());
+  useEffect(() => {
+    const update = () => setReady(!adsEnabled() || termsAccepted());
+    window.addEventListener(TERMS_EVENT, update);
+    return () => window.removeEventListener(TERMS_EVENT, update);
+  }, []);
+  return ready;
+}
 
 // First launch of the Android app: the player accepts the terms and privacy policy once.
 // Until then, a panel covers the app. The terms and privacy pages stay readable from the panel.

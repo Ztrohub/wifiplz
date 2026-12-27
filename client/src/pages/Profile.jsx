@@ -9,7 +9,7 @@ import RegionPicker, { regionText } from '../RegionPicker.jsx';
 import { ProfileShareModal } from '../ProfileShare.jsx';
 import UseMyLocation from '../UseMyLocation.jsx';
 import ReportModal, { USER_REPORT_REASONS } from '../ReportModal.jsx';
-import { adsEnabled, openAdPrivacyChoices } from '../ads.js';
+import { adPrivacyChoicesRequired, adsEnabled, openAdPrivacyChoices } from '../ads.js';
 
 // Your default region (used when searching). Change it any time.
 function RegionEditor({ region, onSaved }) {
@@ -107,6 +107,11 @@ export default function Profile() {
   const { dialog } = useToast();
   const { logout } = useAuth();
   const [userReportOpen, setUserReportOpen] = useState(false);
+  // The ad choices button only appears where Google requires it (EEA, UK, Switzerland).
+  const [adChoicesNeeded, setAdChoicesNeeded] = useState(false);
+  useEffect(() => {
+    adPrivacyChoicesRequired().then(setAdChoicesNeeded).catch(() => setAdChoicesNeeded(false));
+  }, []);
 
   const askLogout = () =>
     dialog({
@@ -243,7 +248,7 @@ export default function Profile() {
           <div className="profile-actions">
             <button className="btn ghost small" onClick={() => setSharing(true)}>📤 Share profile</button>
             {isOwn && <button className="btn ghost small" onClick={startTour}>🧭 Replay tour</button>}
-            {isOwn && adsEnabled() && (
+            {isOwn && adsEnabled() && adChoicesNeeded && (
               <button className="btn ghost small" onClick={() => openAdPrivacyChoices().catch((err) => toast({ type: 'error', title: 'Could not open ad choices', message: err.message }))}>
                 ⚙️ Ad privacy choices
               </button>

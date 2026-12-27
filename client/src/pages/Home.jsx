@@ -4,6 +4,7 @@ import { api, GOOGLE_CLIENT_ID } from '../api.js';
 import { publicGet, cachedValue } from '../cache.js';
 import LocationLabels from '../LocationLabels.jsx';
 import { preloadInterstitial, withAd } from '../ads.js';
+import { useTermsReady } from '../TermsGate.jsx';
 import UseMyLocation from '../UseMyLocation.jsx';
 import RegionPicker, { regionText } from '../RegionPicker.jsx';
 import { useAuth, useToast } from '../state.jsx';
@@ -110,10 +111,12 @@ export default function Home() {
     return () => clearTimeout(t);
   }, [query, regionQs]);
 
+  const termsReady = useTermsReady();
+
   // Welcome popup for guests: once per device, the first time it is shown (not on every app start).
   useEffect(() => {
-    // New users get the guided tour instead; this welcome is for returning guests.
-    if (!ready || !me || me.user.authType !== 'guest' || !me.user.tourDone) return;
+    // New users get the guided tour instead; this welcome is for returning guests. It waits for the terms too.
+    if (!termsReady || !ready || !me || me.user.authType !== 'guest' || !me.user.tourDone) return;
     if (localStorage.getItem('wifiplz.welcomed')) return;
     localStorage.setItem('wifiplz.welcomed', '1');
     dialog({
@@ -126,7 +129,7 @@ export default function Home() {
       onSecondary: () => navigate('/me'),
       onConfirm: null,
     });
-  }, [ready, me, dialog]);
+  }, [termsReady, ready, me, dialog]);
 
   const showResults = results !== null;
   const searchRef = useRef(null);

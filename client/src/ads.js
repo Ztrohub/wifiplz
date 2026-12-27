@@ -17,8 +17,10 @@ export const INTERSTITIAL_AD_ID = ADMOB_TEST_INTERSTITIAL_ID;
 export const adsEnabled = () => Capacitor.isNativePlatform();
 
 export const termsAccepted = () => localStorage.getItem(TERMS_KEY) === TERMS_VERSION;
+export const TERMS_EVENT = 'wifiplz:terms-accepted';
 export function acceptTerms() {
   localStorage.setItem(TERMS_KEY, TERMS_VERSION);
+  window.dispatchEvent(new Event(TERMS_EVENT));
 }
 
 let initPromise = null;
@@ -30,10 +32,12 @@ function initAds() {
 
 // Asks for consent once per app start (shows the EU form when the law requires it).
 // Resolves true only when ads may be requested. If the check fails, no ads are shown until the next start.
+// Nothing is asked before the player has accepted the terms.
 let consentPromise = null;
 let consentOk = false;
+let privacyChoicesRequired = false;
 export function gatherConsent() {
-  if (!adsEnabled()) return Promise.resolve(false);
+  if (!adsEnabled() || !termsAccepted()) return Promise.resolve(false);
   if (!consentPromise) {
     consentPromise = (async () => {
       try {
@@ -43,6 +47,7 @@ export function gatherConsent() {
           info = await AdMob.showConsentForm();
         }
         consentOk = info.canRequestAds === true;
+        privacyChoicesRequired = info.privacyOptionsRequirementStatus === 'REQUIRED';
       } catch {
         consentOk = false;
       }
@@ -52,10 +57,17 @@ export function gatherConsent() {
   return consentPromise;
 }
 
-// Lets the player change their ad choices later (Google requires this where consent is needed).
+// True only where Google requires an in-app way to change ad choices (EEA, UK, Switzerland). Elsewhere the button is hidden.
+export async function adPrivacyChoicesRequired() {
+  if (!adsEnabled() || !termsAccepted()) return false;
+  await gatherConsent();
+  return privacyChoicesRequired;
+}
+
+// Lets the player change their ad choices later. Only called when adPrivacyChoicesRequired() is true.
 export async function openAdPrivacyChoices() {
   if (!adsEnabled()) return;
-  await initAds();
+  await gatherConsent();
   await AdMob.showPrivacyOptionsForm();
 }
 
