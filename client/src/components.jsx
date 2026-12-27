@@ -1,16 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNativeGoogle, nativeGoogleCredential } from './nativeGoogle.js';
-import PasswordGate from './PasswordGate.jsx';
-import { isPasswordUnlocked } from './ads.js';
 
-// The login username is hidden with the password until the ad is watched (on web it is always shown).
-const usernameText = (post) => (isPasswordUnlocked() ? post.username : '🔒 Watch ad to see');
 
 // SID and Username lines: the labels share one column and the values start in a second column,
 // so long values wrap underneath their own value column.
 function SidGrid({ post, compact = false }) {
   const lines = [['SID:', post.ssid]];
-  if (post.usesUsername) lines.push(['Username:', usernameText(post)]);
+  if (post.usesUsername) lines.push(['Username:', post.username]);
   return (
     <div className={`sid-grid ${compact ? 'is-compact' : ''}`}>
       {lines.map(([label, value]) => (
@@ -357,15 +353,13 @@ export function PostCard({ post: initial, showLocation = false, index = 0, manag
 
       <div className="pw-row">
         <span className="field-label">Password:</span>
-        <PasswordGate>
-          <button type="button" className="pw-copy" onClick={handleCopy} title="Click to copy">
-            <code className="pw">{post.password}</code>
-            <span className="copy-hint">Click to copy!</span>
-          </button>
-          <button type="button" className="btn ghost small qr-btn" onClick={() => openQr({ ssid: post.ssid, password: post.password })}>
-            🔳 Show QR Code
-          </button>
-        </PasswordGate>
+        <button type="button" className="pw-copy" onClick={handleCopy} title="Click to copy">
+          <code className="pw">{post.password}</code>
+          <span className="copy-hint">Click to copy!</span>
+        </button>
+        <button type="button" className="btn ghost small qr-btn" onClick={() => openQr({ ssid: post.ssid, password: post.password })}>
+          🔳 Show QR Code
+        </button>
       </div>
 
       <div className="meter-block">

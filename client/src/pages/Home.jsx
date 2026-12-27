@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { api, GOOGLE_CLIENT_ID } from '../api.js';
 import { publicGet, cachedValue } from '../cache.js';
 import LocationLabels from '../LocationLabels.jsx';
-import { isPasswordUnlocked } from '../ads.js';
+import { preloadInterstitial, withAd } from '../ads.js';
 import UseMyLocation from '../UseMyLocation.jsx';
 import RegionPicker, { regionText } from '../RegionPicker.jsx';
 import { useAuth, useToast } from '../state.jsx';
@@ -50,6 +50,11 @@ export default function Home() {
   useEffect(() => {
     loadSaved();
   }, [loadSaved]);
+
+  // Load the next interstitial quietly, so it is ready when the player taps through to a location.
+  useEffect(() => {
+    preloadInterstitial();
+  }, []);
 
   // Popular spots (follow the region filter)
   useEffect(() => {
@@ -132,7 +137,7 @@ export default function Home() {
         <section className="saved-strip pop-in">
           <div className="section-head">
             <h2>🔖 Your bookmarks</h2>
-            {saved.length > 0 && <Link className="link small" to="/bookmarks">View all ({saved.length}) →</Link>}
+            {saved.length > 0 && <Link className="link small" to="/bookmarks" onClick={withAd(navigate, '/bookmarks')}>View all ({saved.length}) →</Link>}
           </div>
           {saved.length === 0 && (
             <p className="muted small saved-empty">No bookmarks yet. Tap Bookmark on any password to save it here.</p>
@@ -142,7 +147,7 @@ export default function Home() {
               <button key={p.id} type="button" className="card saved-tile" onClick={() => setOpenSaved(p)}>
                 <strong className="saved-tile-title">{p.location.name}</strong>
                 <span className="saved-tile-sid">SID: {p.ssid}</span>
-                {isPasswordUnlocked() ? <code className="saved-tile-pw">{p.password}</code> : <span className="saved-tile-pw">🔒 Watch ad to see</span>}
+                <code className="saved-tile-pw">{p.password}</code>
               </button>
             ))}
           </div>
@@ -187,7 +192,7 @@ export default function Home() {
                 </div>
               )}
               {results.map((l, i) => (
-                <Link key={l.id} to={`/location/${l.id}`} className="search-item" style={{ animationDelay: `${i * 40}ms` }}>
+                <Link key={l.id} to={`/location/${l.id}`} onClick={withAd(navigate, `/location/${l.id}`)} className="search-item" style={{ animationDelay: `${i * 40}ms` }}>
                   <div>
                     <strong>{l.name}</strong>
                     <LocationLabels labels={l.labels} />
@@ -247,7 +252,7 @@ export default function Home() {
         )}
         <div className="grid">
           {popular?.map((l, i) => (
-            <Link key={l.id} to={`/location/${l.id}`} className="card spot" style={{ animationDelay: `${i * 60}ms` }}>
+            <Link key={l.id} to={`/location/${l.id}`} onClick={withAd(navigate, `/location/${l.id}`)} className="card spot" style={{ animationDelay: `${i * 60}ms` }}>
               <h3>{l.name}</h3>
               <LocationLabels labels={l.labels} />
               <p className="muted small">{shortAddress(l.address) || 'Address not added'}</p>

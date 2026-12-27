@@ -1,39 +1,83 @@
 import { Capacitor } from '@capacitor/core';
 import { AdMob } from '@capacitor-community/admob';
 
-// Passwords are hidden in the Android app until the player watches a short rewarded ad.
-// One ad unlocks every password for one hour. The web app is never affected.
+// Interstitial ads in the Android app only. The web app never shows ads.
+// An ad is loaded quietly in the background (from the home page) and shown when the player taps through to
+// a location or to bookmarks, just before that page opens. Rules:
+//  - at most one ad every MIN_GAP_MS;
+//  - a loaded ad that is older than AD_TTL_MS is discarded and loaded again;
+//  - if no ad is ready, the page simply opens without one;
+//  - ads are never shown on app start, while typing, or when the app closes.
 
-export const UNLOCK_MS = 60 * 60 * 1000;
-const UNLOCK_KEY = 'wifiplz.adUnlockUntil';
+const MIN_GAP_MS = 3 * 60 * 1000;
+const AD_TTL_MS = 60 * 60 * 1000;
+const SHOW_TIMEOUT_MS = 15000;
 
-// Google's public test IDs. They are safe to use while developing.
-// Before a release, replace them with the real AdMob IDs and set the test flag to false.
-export const ADMOB_TEST_REWARDED_ID = 'ca-app-pub-3940256099942544/5224354917';
-export const REWARDED_AD_ID = ADMOB_TEST_REWARDED_ID;
+// Google's public test ID. Before a release, replace it with the real AdMob interstitial ID and set isTesting to false.
+export const ADMOB_TEST_INTERSTITIAL_ID = 'ca-app-pub-3940256099942544/1033173712';
+export const INTERSTITIAL_AD_ID = ADMOB_TEST_INTERSTITIAL_ID;
 
 export const adsEnabled = () => Capacitor.isNativePlatform();
 
-export function unlockedUntil() {
-  return Number(localStorage.getItem(UNLOCK_KEY)) || 0;
-}
-
-export function isPasswordUnlocked() {
-  return !adsEnabled() || unlockedUntil() > Date.now();
-}
-
 let initPromise = null;
 function initAds() {
+  // Before a release, set initializeForTesting to false.
   if (!initPromise) initPromise = AdMob.initialize({ initializeForTesting: true });
   return initPromise;
 }
 
-// Shows one rewarded ad. Resolves true only when the reward was earned.
-export async function watchAdToUnlock() {
-  await initAds();
-  await AdMob.prepareRewardVideoAd({ adId: REWARDED_AD_ID, isTesting: true });
-  const reward = await AdMob.showRewardVideoAd();
-  if (!reward) return false;
-  localStorage.setItem(UNLOCK_KEY, String(Date.now() + UNLOCK_MS));
+let loadedAt = 0;
+let loading = null;
+let lastShownAt = 0;
+
+const isReady = () => loadedAt > 0 && Date.now() - loadedAt < AD_TTL_MS;
+
+// Loads the next interstitial in the background. Safe to call often.
+export function preloadInterstitial() {
+  if (!adsEnabled() || isReady()) return Promise.resolve();
+  if (!loading) {
+    loading = (async () => {
+      try {
+        await initAds();
+        await AdMob.prepareInterstitial({ adId: INTERSTITIAL_AD_ID, isTesting: true });
+        loadedAt = Date.now();
+      } catch {
+        loadedAt = 0;
+      } finally {
+        loading = null;
+      }
+    })();
+  }
+  return loading;
+}
+
+// Shows the ready interstitial, if the rules allow it. Resolves when the ad is closed (or after a timeout).
+async function showInterstitialIfAllowed() {
+  if (!adsEnabled()) return false;
+  if (Date.now() - lastShownAt < MIN_GAP_MS || !isReady()) {
+    preloadInterstitial();
+    return false;
+  }
+  loadedAt = 0; // this ad is used up; the next one loads below
+  lastShownAt = Date.now();
+  try {
+    await Promise.race([
+      AdMob.showInterstitial({ adId: INTERSTITIAL_AD_ID }),
+      new Promise((resolve) => setTimeout(resolve, SHOW_TIMEOUT_MS)),
+    ]);
+  } catch {
+    // The ad could not be shown; the page still opens.
+  }
+  preloadInterstitial();
   return true;
+}
+
+// For a link: returns a click handler that shows the ad first and then navigates. On the web it returns undefined,
+// so the normal link behaviour (including opening in a new tab) is kept.
+export function withAd(navigate, to) {
+  if (!adsEnabled()) return undefined;
+  return (e) => {
+    e?.preventDefault();
+    showInterstitialIfAllowed().finally(() => navigate(to));
+  };
 }

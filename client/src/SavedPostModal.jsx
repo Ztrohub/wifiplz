@@ -3,7 +3,6 @@ import { QRCodeSVG } from 'qrcode.react';
 import { api } from './api.js';
 import { Modal, copyText, wifiString } from './components.jsx';
 import { useToast } from './state.jsx';
-import PasswordGate from './PasswordGate.jsx';
 
 // Popup opened from a bookmark tile on Home: location, SID, password, copy, QR and bookmark toggle.
 export default function SavedPostModal({ post, onClose }) {
@@ -46,28 +45,25 @@ export default function SavedPostModal({ post, onClose }) {
           <span className="detail-label">SID</span>
           <strong>{post.ssid}</strong>
         </div>
-        {/* The password and everything that reveals it stay behind the ad gate. */}
-        <PasswordGate>
-          {post.usesUsername && (
-            <div className="detail-row">
-              <span className="detail-label">Username</span>
-              <code className="pw big">{post.username}</code>
-            </div>
-          )}
+        {post.usesUsername && (
           <div className="detail-row">
-            <span className="detail-label">Password</span>
-            <code className="pw big">{post.password}</code>
+            <span className="detail-label">Username</span>
+            <code className="pw big">{post.username}</code>
           </div>
-          <div className="detail-actions">
-            <button className="btn primary" onClick={handleCopy}>📋 Copy password</button>
-            <button className="btn ghost" onClick={() => setShowQr((v) => !v)}>
-              🔳 {showQr ? 'Hide QR code' : 'Show QR code'}
-            </button>
-            <button className={`btn ghost bookmark-btn ${saved ? 'on' : ''}`} onClick={toggle}>
-              {saved ? '🔖 Bookmarked' : '🏷️ Bookmark'}
-            </button>
-          </div>
-        </PasswordGate>
+        )}
+        <div className="detail-row">
+          <span className="detail-label">Password</span>
+          <code className="pw big">{post.password}</code>
+        </div>
+        <div className="detail-actions">
+          <button className="btn primary" onClick={handleCopy}>📋 Copy password</button>
+          <button className="btn ghost" onClick={() => setShowQr((v) => !v)}>
+            🔳 {showQr ? 'Hide QR code' : 'Show QR code'}
+          </button>
+          <button className={`btn ghost bookmark-btn ${saved ? 'on' : ''}`} onClick={toggle}>
+            {saved ? '🔖 Bookmarked' : '🏷️ Bookmark'}
+          </button>
+        </div>
         {showQr && (
           <div className="qr-box pop-in">
             <QRCodeSVG value={wifiString(post.ssid, post.password)} size={200} level="M" bgColor="#ffffff" fgColor="#1f2a2e" />
