@@ -21,7 +21,17 @@ const AD_STYLE = {
 };
 
 // Anything that covers the page (modals, dialogs, the terms panel) pauses the native ad.
-const POPUP_SELECTOR = '.overlay, .terms-gate';
+const POPUP_SELECTOR = '.overlay, .terms-gate, .dropdown';
+
+// The ad is drawn above the web page, so it must not cover the top bar or the bottom menu. The plugin clips the ad
+// to the area between them (in CSS pixels, read on each update). A bar that is hidden (for example the bottom menu
+// on a computer) does not limit the area.
+function adArea() {
+  const top = document.querySelector('.navbar')?.getBoundingClientRect().bottom ?? 0;
+  const bar = document.querySelector('.bottom-nav')?.getBoundingClientRect();
+  const bottom = bar && bar.height > 0 ? Math.min(bar.top, window.innerHeight) : window.innerHeight;
+  return { x: 0, y: top, width: window.innerWidth, height: Math.max(0, bottom - top) };
+}
 
 export default function NativeAdCard({ slotKey }) {
   const [ready, setReady] = useState(false);
@@ -41,6 +51,7 @@ export default function NativeAdCard({ slotKey }) {
           template: NativeAdTemplate.Small,
           isTesting: true,
           style: AD_STYLE,
+          visibleArea: adArea,
         });
         if (cancelled) {
           await feed.destroy().catch(() => {});
