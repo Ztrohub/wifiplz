@@ -42,6 +42,30 @@ const issueToken = (userId) => jwt.sign({ sub: userId }, jwtSecret(), { expiresI
 
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
+// SQL test: the user id in `col` is not banned. Votes, bookmarks, address suggestions and reports of banned
+// users count for nobody else. Their own view is handled where a viewer id is available.
+const notBanned = (col) => `NOT EXISTS (SELECT 1 FROM users nb WHERE nb.id = ${col} AND nb.banned_at IS NOT NULL)`;
+
+// Ban or unban a user. A ban also clears the duplicate-check key of the user's passwords, so their hidden posts
+// cannot block others from sharing the same password. Unbanning puts the keys back; a password shared
+// meanwhile keeps no key (it was already shared by someone else).
+async function setBanned(userId, banned) {
+  if (banned) {
+    await pool.query('UPDATE users SET banned_at = now() WHERE id = $1', [userId]);
+    await pool.query('UPDATE posts SET dedupe_key = NULL WHERE user_id = $1', [userId]);
+    return;
+  }
+  await pool.query('UPDATE users SET banned_at = NULL WHERE id = $1', [userId]);
+  const { rows } = await pool.query('SELECT id, location_id, ssid, password_enc FROM posts WHERE user_id = $1 AND dedupe_key IS NULL', [userId]);
+  for (const r of rows) {
+    try {
+      await pool.query('UPDATE posts SET dedupe_key = $2 WHERE id = $1', [r.id, dedupeKey(r.location_id, r.ssid, decryptPassword(r.password_enc))]);
+    } catch (err) {
+      if (err.code !== '23505') throw err;
+    }
+  }
+}
+
 // Test download of the latest debug APK. Only works when APK_DOWNLOAD_TOKEN is set in server/.env and
 // the link carries that exact token. Remove the token to switch it off.
 const APK_FILE = fileURLToPath(new URL('../../builds/WifiPlz-debug.apk', import.meta.url));
@@ -243,12 +267,12 @@ async function queryPosts(where, params, deviceId, viewerId = null) {
             COUNT(v.id) FILTER (WHERE v.value = 1)::int AS up_n,
             COUNT(v.id) FILTER (WHERE v.value = -1)::int AS down_n,
             (SELECT mv.value FROM votes mv WHERE mv.post_id = p.id AND mv.device_id = ${deviceParam}) AS my_vote,
-            (SELECT COUNT(*) FROM bookmarks bk WHERE bk.post_id = p.id)::int AS bookmark_count
+            (SELECT COUNT(*) FROM bookmarks bk WHERE bk.post_id = p.id AND ${notBanned('bk.user_id')})::int AS bookmark_count
      FROM posts p
      JOIN locations l ON l.id = p.location_id
      JOIN users u ON u.id = p.user_id
      LEFT JOIN votes v ON v.post_id = p.id
-       AND NOT COALESCE((SELECT vb.banned_at IS NOT NULL FROM users vb WHERE vb.id = v.user_id), false)
+       AND (${notBanned('v.user_id')} OR v.user_id = ${viewerParam})
      WHERE (${where}) AND l.taken_down_at IS NULL AND (u.banned_at IS NULL OR p.user_id = ${viewerParam})
      GROUP BY p.id, l.id, u.id
      ORDER BY p.created_at DESC`,
@@ -618,10 +642,11 @@ async function attachLabels(rows) {
   const { rows: stats } = await pool.query(
     `SELECT l.id,
             (l.created_at > now() - make_interval(days => $2)) AS is_new,
-            (SELECT COUNT(*) FROM posts p WHERE p.location_id = l.id AND p.created_at > now() - make_interval(days => $3))::int AS recent,
-            (SELECT MAX(p.created_at) FROM posts p WHERE p.location_id = l.id) AS last_post,
+            (SELECT COUNT(*) FROM posts p WHERE p.location_id = l.id AND ${notBanned('p.user_id')} AND p.created_at > now() - make_interval(days => $3))::int AS recent,
+            (SELECT MAX(p.created_at) FROM posts p WHERE p.location_id = l.id AND ${notBanned('p.user_id')}) AS last_post,
             (SELECT COALESCE(SUM(v.value), 0) FROM votes v WHERE v.post_id = (
-               SELECT p.id FROM posts p WHERE p.location_id = l.id ORDER BY p.created_at DESC LIMIT 1))::int AS newest_net
+               SELECT p.id FROM posts p WHERE p.location_id = l.id AND ${notBanned('p.user_id')} ORDER BY p.created_at DESC LIMIT 1)
+               AND ${notBanned('v.user_id')})::int AS newest_net
      FROM locations l WHERE l.id = ANY($1::uuid[])`,
     [rows.map((r) => r.id), LABEL_RULES.newDays, LABEL_RULES.changingDays]
   );
@@ -655,7 +680,7 @@ router.get(
        FROM locations l
        JOIN posts p ON p.location_id = l.id
        JOIN users pu ON pu.id = p.user_id AND pu.banned_at IS NULL
-       LEFT JOIN votes v ON v.post_id = p.id
+       LEFT JOIN votes v ON v.post_id = p.id AND ${notBanned('v.user_id')}
        WHERE l.taken_down_at IS NULL${filter}
        GROUP BY l.id
        ORDER BY posts DESC, votes DESC, l.name
@@ -679,7 +704,7 @@ router.get(
       `SELECT l.id, l.name, ${TOP_ADDRESS('l')} AS address, ${REGION_NAMES('l')},
               (SELECT COUNT(*) FROM posts p JOIN users pu ON pu.id = p.user_id WHERE p.location_id = l.id AND pu.banned_at IS NULL)::int AS posts
        FROM locations l
-       WHERE (l.name ILIKE $1 OR ${TOP_ADDRESS('l')} ILIKE $1) AND l.taken_down_at IS NULL${filter}
+       WHERE (l.name ILIKE $1 OR ${TOP_ADDRESS('l')} ILIKE $1) AND l.taken_down_at IS NULL${filter} AND ${VISIBLE_POST('l')}
        ORDER BY posts DESC, l.name
        LIMIT 20`,
       params
@@ -699,7 +724,7 @@ router.get(
     // Only suggest places in the region chosen in the form (same filter as /locations/search).
     const params = [];
     const filter = regionFilterSql(req.query, params);
-    const { rows } = await pool.query(`SELECT l.id, l.name, ${TOP_ADDRESS('l')} AS address, l.normalized_name FROM locations l WHERE l.taken_down_at IS NULL${filter} LIMIT 2000`, params);
+    const { rows } = await pool.query(`SELECT l.id, l.name, ${TOP_ADDRESS('l')} AS address, l.normalized_name FROM locations l WHERE l.taken_down_at IS NULL${filter} AND ${VISIBLE_POST('l')} LIMIT 2000`, params);
     const suggestions = rows
       .filter((r) => r.normalized_name !== norm)
       .map((r) => {
@@ -715,9 +740,16 @@ router.get(
 );
 
 // Address shown for a location = the suggestion with the most agreeing devices (oldest wins a tie).
+// The post's author and whether the author is banned (used to refuse actions on hidden posts).
+const POST_AUTHOR_SQL = 'SELECT p.user_id, (u.banned_at IS NOT NULL) AS author_banned FROM posts p JOIN users u ON u.id = p.user_id WHERE p.id = $1';
+
+// A location is listed only when someone other than a banned user has shared a password there.
+const VISIBLE_POST = (loc) => `EXISTS (SELECT 1 FROM posts vp WHERE vp.location_id = ${loc}.id AND ${notBanned('vp.user_id')})`;
+
+// Suggestions and agreements of banned users are left out.
 const TOP_ADDRESS = (loc) => `(SELECT a.address FROM location_addresses a
-  LEFT JOIN location_address_votes av ON av.address_id = a.id
-  WHERE a.location_id = ${loc}.id
+  LEFT JOIN location_address_votes av ON av.address_id = a.id AND ${notBanned('av.user_id')}
+  WHERE a.location_id = ${loc}.id AND ${notBanned('a.user_id')}
   GROUP BY a.id, a.address, a.created_at
   ORDER BY COUNT(av.address_id) DESC, a.created_at ASC LIMIT 1)`;
 
@@ -727,8 +759,8 @@ async function listAddresses(locationId, deviceId) {
             COUNT(v.address_id)::int AS votes,
             COALESCE(BOOL_OR(v.device_id = $2), false) AS mine
      FROM location_addresses a
-     LEFT JOIN location_address_votes v ON v.address_id = a.id
-     WHERE a.location_id = $1
+     LEFT JOIN location_address_votes v ON v.address_id = a.id AND ${notBanned('v.user_id')}
+     WHERE a.location_id = $1 AND ${notBanned('a.user_id')}
      GROUP BY a.id, a.address, a.created_at
      ORDER BY votes DESC, a.created_at ASC`,
     [locationId, deviceId || '']
@@ -753,14 +785,30 @@ async function addAddressSuggestion(locationId, address, userId, deviceId, regio
     [locationId, userId]
   );
   if (already.rowCount) return 'limit';
-  const row = (
+  const regionIds = [region?.countryId || null, region?.stateId || null, region?.cityId || null];
+  let row = (
     await pool.query(
       `INSERT INTO location_addresses (location_id, address, normalized, user_id, country_id, state_id, city_id)
        VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT DO NOTHING RETURNING id`,
-      [locationId, address, normalizeName(address), userId, region?.countryId || null, region?.stateId || null, region?.cityId || null]
+      [locationId, address, normalizeName(address), userId, ...regionIds]
     )
   ).rows[0];
-  if (!row) return 'duplicate';
+  if (!row) {
+    // The same suggestion may have been made by a banned user. It must not block this one, so it is taken over.
+    const hidden = (
+      await pool.query(
+        `SELECT a.id FROM location_addresses a
+         WHERE a.location_id = $1 AND a.normalized = $2
+           AND COALESCE(a.country_id, 0) = COALESCE($3::int, 0) AND COALESCE(a.state_id, 0) = COALESCE($4::int, 0)
+           AND COALESCE(a.city_id, 0) = COALESCE($5::int, 0)
+           AND EXISTS (SELECT 1 FROM users nb WHERE nb.id = a.user_id AND nb.banned_at IS NOT NULL)`,
+        [locationId, normalizeName(address), ...regionIds]
+      )
+    ).rows[0];
+    if (!hidden) return 'duplicate';
+    await pool.query('UPDATE location_addresses SET user_id = $2 WHERE id = $1', [hidden.id, userId]);
+    row = hidden;
+  }
   await pool.query(
     `DELETE FROM location_address_votes v USING location_addresses a
      WHERE v.address_id = a.id AND a.location_id = $1 AND v.device_id = $2`,
@@ -779,8 +827,8 @@ async function addAddressSuggestion(locationId, address, userId, deviceId, regio
 async function syncLocationRegion(locationId) {
   const { rows } = await pool.query(
     `SELECT a.country_id, a.state_id, a.city_id FROM location_addresses a
-     LEFT JOIN location_address_votes av ON av.address_id = a.id
-     WHERE a.location_id = $1
+     LEFT JOIN location_address_votes av ON av.address_id = a.id AND ${notBanned('av.user_id')}
+     WHERE a.location_id = $1 AND ${notBanned('a.user_id')}
      GROUP BY a.id, a.country_id, a.state_id, a.city_id, a.created_at
      ORDER BY COUNT(av.address_id) DESC, a.created_at ASC LIMIT 1`,
     [locationId]
@@ -1048,8 +1096,10 @@ router.post(
     const value = Number(req.body?.value);
     if (![1, -1, 0].includes(value)) throw httpError(400, 'Vote must be thumbs up, thumbs down, or cancel.');
 
-    const post = (await pool.query('SELECT user_id FROM posts WHERE id = $1', [req.params.id])).rows[0];
+    const post = (await pool.query(POST_AUTHOR_SQL, [req.params.id])).rows[0];
     if (!post) throw httpError(404, 'Post not found.');
+    // A post by a banned user is hidden from everyone but its author, so nobody else can act on it.
+    if (post.author_banned && post.user_id !== req.userId) throw httpError(404, 'Post not found.');
     if (post.user_id === req.userId) throw httpError(403, "You can't vote on your own password.");
 
     // One row per device and post: voting again changes it, value 0 removes it.
@@ -1068,8 +1118,8 @@ router.post(
     const tally = (
       await pool.query(
         `SELECT COUNT(*) FILTER (WHERE value = 1)::int AS up, COUNT(*) FILTER (WHERE value = -1)::int AS down
-         FROM votes WHERE post_id = $1`,
-        [req.params.id]
+         FROM votes WHERE post_id = $1 AND (${notBanned('user_id')} OR user_id = $2)`,
+        [req.params.id, req.userId || null]
       )
     ).rows[0];
     res.json({ myVote: value === 0 ? null : value, up: tally.up, down: tally.down, newAchievements });
@@ -1106,8 +1156,9 @@ router.post(
   auth(true),
   wrap(async (req, res) => {
     if (!UUID_RE.test(req.params.id)) throw httpError(404, 'Post not found.');
-    const post = (await pool.query('SELECT user_id FROM posts WHERE id = $1', [req.params.id])).rows[0];
+    const post = (await pool.query(POST_AUTHOR_SQL, [req.params.id])).rows[0];
     if (!post) throw httpError(404, 'Post not found.');
+    if (post.author_banned && post.user_id !== req.userId) throw httpError(404, 'Post not found.');
     await pool.query(
       'INSERT INTO bookmarks (user_id, post_id) VALUES ($1, $2) ON CONFLICT DO NOTHING',
       [req.userId, req.params.id]
@@ -1189,8 +1240,9 @@ router.post(
   auth(true),
   wrap(async (req, res) => {
     if (!UUID_RE.test(req.params.id)) throw httpError(404, 'Post not found.');
-    const post = (await pool.query('SELECT user_id FROM posts WHERE id = $1', [req.params.id])).rows[0];
+    const post = (await pool.query(POST_AUTHOR_SQL, [req.params.id])).rows[0];
     if (!post) throw httpError(404, 'Post not found.');
+    if (post.author_banned && post.user_id !== req.userId) throw httpError(404, 'Post not found.');
     if (post.user_id === req.userId) throw httpError(403, "You can't report your own password.");
     const reason = String(req.body?.reason || '').trim();
     if (!REPORT_REASONS.includes(reason)) throw httpError(400, 'Choose a reason for the report.');
@@ -1214,7 +1266,7 @@ async function reportList() {
       "COALESCE(p.username_enc, r.snap_username_enc) AS username_enc, " +
       "COALESCE(u.id, r.snap_author_id) AS author_id, COALESCE(u.display_name, r.snap_author) AS author, " +
       "ru.id AS reporter_id, ru.display_name AS reporter, " +
-      "(SELECT COUNT(*) FROM post_reports x WHERE x.post_id = r.post_id AND x.status = 'pending')::int AS pending_for_post " +
+      `(SELECT COUNT(*) FROM post_reports x WHERE x.post_id = r.post_id AND x.status = 'pending' AND ${notBanned('x.user_id')})::int AS pending_for_post ` +
       "FROM post_reports r " +
       "LEFT JOIN posts p ON p.id = r.post_id " +
       "LEFT JOIN locations l ON l.id = p.location_id " +
@@ -1294,7 +1346,7 @@ router.post(
     const target = (await pool.query('SELECT id FROM users WHERE id = $1', [req.params.id])).rows[0];
     if (!target) throw httpError(404, 'User not found.');
     if (await isAdminUser(req.params.id)) throw httpError(400, "You can't ban an admin.");
-    await pool.query('UPDATE users SET banned_at = now() WHERE id = $1', [req.params.id]);
+    await setBanned(req.params.id, true);
     res.json({ ok: true, banned: true });
   })
 );
@@ -1304,7 +1356,7 @@ router.post(
   requireAdmin,
   wrap(async (req, res) => {
     if (!UUID_RE.test(req.params.id)) throw httpError(404, 'User not found.');
-    await pool.query('UPDATE users SET banned_at = NULL WHERE id = $1', [req.params.id]);
+    await setBanned(req.params.id, false);
     res.json({ ok: true, banned: false });
   })
 );
@@ -1337,7 +1389,7 @@ async function userReportList() {
   const { rows } = await pool.query(
     `SELECT r.id, r.reason, r.note, r.created_at, r.read_at, r.status, t.id AS user_id, t.display_name AS reported,
             t.auth_type, t.banned_at, ru.id AS reporter_id, ru.display_name AS reporter,
-            (SELECT COUNT(*) FROM user_reports x WHERE x.reported_user_id = t.id AND x.status = 'pending')::int AS pending_for_user
+            (SELECT COUNT(*) FROM user_reports x WHERE x.reported_user_id = t.id AND x.status = 'pending' AND ${notBanned('x.user_id')})::int AS pending_for_user
      FROM user_reports r
      JOIN users t ON t.id = r.reported_user_id
      LEFT JOIN users ru ON ru.id = r.user_id
@@ -1390,7 +1442,7 @@ router.post(
     if (!r) throw httpError(404, 'Report not found.');
     if (r.reported_user_id === req.userId) throw httpError(400, "You can't ban yourself.");
     if (await isAdminUser(r.reported_user_id)) throw httpError(400, "You can't ban an admin.");
-    await pool.query('UPDATE users SET banned_at = now() WHERE id = $1', [r.reported_user_id]);
+    await setBanned(r.reported_user_id, true);
     await pool.query(
       "UPDATE user_reports SET status = 'dismissed', decided_at = now(), read_at = COALESCE(read_at, now()) WHERE reported_user_id = $1 AND status = 'pending'",
       [r.reported_user_id]

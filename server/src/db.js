@@ -21,7 +21,10 @@ export async function initDb() {
 // rows that would collide with an earlier identical post (those are left as they are).
 async function backfillDedupeKeys() {
   const { rows } = await pool.query(
-    'SELECT id, location_id, ssid, password_enc FROM posts WHERE dedupe_key IS NULL ORDER BY created_at'
+    `SELECT id, location_id, ssid, password_enc FROM posts p
+     WHERE dedupe_key IS NULL
+       AND NOT EXISTS (SELECT 1 FROM users u WHERE u.id = p.user_id AND u.banned_at IS NOT NULL)
+     ORDER BY created_at`
   );
   if (!rows.length) return;
   const { dedupeKey, decryptPassword } = await import('./lib.js');

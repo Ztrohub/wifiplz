@@ -108,7 +108,9 @@ export async function statsFor(userIds) {
               COUNT(v.id) FILTER (WHERE v.value = 1)::int  AS up,
               COUNT(v.id) FILTER (WHERE v.value = -1)::int AS dn,
               COUNT(v.id)::int AS total
-       FROM posts p LEFT JOIN votes v ON v.post_id = p.id
+       FROM posts p
+       LEFT JOIN votes v ON v.post_id = p.id
+         AND NOT EXISTS (SELECT 1 FROM users nb WHERE nb.id = v.user_id AND nb.banned_at IS NOT NULL)
        WHERE p.user_id = ANY($1::uuid[])
        GROUP BY p.user_id, p.id
      )
