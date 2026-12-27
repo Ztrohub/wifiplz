@@ -15,6 +15,7 @@ import {
   randomGuestName,
   similarity,
   statsFor,
+  recheckAchievements,
   unlockAchievements,
   wilsonLowerBound,
 } from './lib.js';
@@ -46,24 +47,17 @@ const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).cat
 // users count for nobody else. Their own view is handled where a viewer id is available.
 const notBanned = (col) => `NOT EXISTS (SELECT 1 FROM users nb WHERE nb.id = ${col} AND nb.banned_at IS NOT NULL)`;
 
-// Ban or unban a user. A ban also clears the duplicate-check key of the user's passwords, so their hidden posts
-// cannot block others from sharing the same password. Unbanning puts the keys back; a password shared
-// meanwhile keeps no key (it was already shared by someone else).
-async function setBanned(userId, banned) {
-  if (banned) {
-    await pool.query('UPDATE users SET banned_at = now() WHERE id = $1', [userId]);
-    await pool.query('UPDATE posts SET dedupe_key = NULL WHERE user_id = $1', [userId]);
-    return;
-  }
-  await pool.query('UPDATE users SET banned_at = NULL WHERE id = $1', [userId]);
-  const { rows } = await pool.query('SELECT id, location_id, ssid, password_enc FROM posts WHERE user_id = $1 AND dedupe_key IS NULL', [userId]);
-  for (const r of rows) {
-    try {
-      await pool.query('UPDATE posts SET dedupe_key = $2 WHERE id = $1', [r.id, dedupeKey(r.location_id, r.ssid, decryptPassword(r.password_enc))]);
-    } catch (err) {
-      if (err.code !== '23505') throw err;
-    }
-  }
+// Ban a user (a ban cannot be lifted). Effects:
+//  - the duplicate-check key of the user's passwords is cleared, so their hidden posts cannot block others;
+//  - the authors of posts the banned user voted on lose the votes' effect, so their achievements are re-checked.
+async function banUser(userId) {
+  await pool.query('UPDATE users SET banned_at = COALESCE(banned_at, now()) WHERE id = $1', [userId]);
+  await pool.query('UPDATE posts SET dedupe_key = NULL WHERE user_id = $1', [userId]);
+  const { rows } = await pool.query(
+    'SELECT DISTINCT p.user_id FROM votes v JOIN posts p ON p.id = v.post_id WHERE v.user_id = $1 AND p.user_id <> $1',
+    [userId]
+  );
+  for (const r of rows) await recheckAchievements(r.user_id);
 }
 
 // Test download of the latest debug APK. Only works when APK_DOWNLOAD_TOKEN is set in server/.env and
@@ -753,17 +747,18 @@ const TOP_ADDRESS = (loc) => `(SELECT a.address FROM location_addresses a
   GROUP BY a.id, a.address, a.created_at
   ORDER BY COUNT(av.address_id) DESC, a.created_at ASC LIMIT 1)`;
 
-async function listAddresses(locationId, deviceId) {
+// A banned user still sees their own suggestions (viewerId), so their client looks normal; nobody else does.
+async function listAddresses(locationId, deviceId, viewerId = null) {
   const { rows } = await pool.query(
     `SELECT a.id, a.address, a.country_id, a.state_id, a.city_id, ${REGION_NAMES('a')},
             COUNT(v.address_id)::int AS votes,
             COALESCE(BOOL_OR(v.device_id = $2), false) AS mine
      FROM location_addresses a
-     LEFT JOIN location_address_votes v ON v.address_id = a.id AND ${notBanned('v.user_id')}
-     WHERE a.location_id = $1 AND ${notBanned('a.user_id')}
+     LEFT JOIN location_address_votes v ON v.address_id = a.id AND (${notBanned('v.user_id')} OR v.user_id = $3)
+     WHERE a.location_id = $1 AND (${notBanned('a.user_id')} OR a.user_id = $3)
      GROUP BY a.id, a.address, a.created_at
      ORDER BY votes DESC, a.created_at ASC`,
-    [locationId, deviceId || '']
+    [locationId, deviceId || '', viewerId]
   );
   return rows.map((r) => ({
     id: r.id,
@@ -868,7 +863,7 @@ router.get(
       sortPosts(await queryPosts('p.location_id = $1', [loc.id], req.headers['x-device-id'], req.userId), sort),
       req.userId
     );
-    const addresses = await listAddresses(loc.id, req.headers['x-device-id']);
+    const addresses = await listAddresses(loc.id, req.headers["x-device-id"], req.userId);
     const [withLabels] = await attachLabels([{ id: loc.id }]);
     const region = { countryId: loc.country_id, stateId: loc.state_id, cityId: loc.city_id, country: loc.country, state: loc.state, city: loc.city };
     res.json({ location: { id: loc.id, name: loc.name, address: loc.address, takenDown: false, labels: withLabels.labels, region }, sort, posts, addresses, takedownRequested: requested });
@@ -890,7 +885,7 @@ router.post(
     const result = await addAddressSuggestion(req.params.id, address, req.userId, deviceId, region.countryId ? region : null);
     if (result === 'duplicate') throw httpError(409, 'This address is already suggested. Agree with it instead.');
     if (result === 'limit') throw httpError(409, 'You already suggested an address for this location. Each user can correct it once.');
-    res.status(201).json({ addresses: await listAddresses(req.params.id, deviceId) });
+    res.status(201).json({ addresses: await listAddresses(req.params.id, deviceId, req.userId) });
   })
 );
 
@@ -920,7 +915,7 @@ router.post(
       );
     }
     await syncLocationRegion(req.params.id);
-    res.json({ addresses: await listAddresses(req.params.id, deviceId) });
+    res.json({ addresses: await listAddresses(req.params.id, deviceId, req.userId) });
   })
 );
 
@@ -1346,7 +1341,7 @@ router.post(
     const target = (await pool.query('SELECT id FROM users WHERE id = $1', [req.params.id])).rows[0];
     if (!target) throw httpError(404, 'User not found.');
     if (await isAdminUser(req.params.id)) throw httpError(400, "You can't ban an admin.");
-    await setBanned(req.params.id, true);
+    await banUser(req.params.id);
     res.json({ ok: true, banned: true });
   })
 );
@@ -1356,8 +1351,8 @@ router.post(
   requireAdmin,
   wrap(async (req, res) => {
     if (!UUID_RE.test(req.params.id)) throw httpError(404, 'User not found.');
-    await setBanned(req.params.id, false);
-    res.json({ ok: true, banned: false });
+    // Decided: a banned user cannot be unbanned.
+    throw httpError(400, 'Banned users cannot be unbanned.');
   })
 );
 
@@ -1442,7 +1437,7 @@ router.post(
     if (!r) throw httpError(404, 'Report not found.');
     if (r.reported_user_id === req.userId) throw httpError(400, "You can't ban yourself.");
     if (await isAdminUser(r.reported_user_id)) throw httpError(400, "You can't ban an admin.");
-    await setBanned(r.reported_user_id, true);
+    await banUser(r.reported_user_id);
     await pool.query(
       "UPDATE user_reports SET status = 'dismissed', decided_at = now(), read_at = COALESCE(read_at, now()) WHERE reported_user_id = $1 AND status = 'pending'",
       [r.reported_user_id]

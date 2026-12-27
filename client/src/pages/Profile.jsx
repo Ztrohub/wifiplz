@@ -124,23 +124,21 @@ export default function Profile() {
       },
     });
 
+  // A ban cannot be lifted, so there is no unban action.
   const toggleBan = () => {
-    const ban = !other?.banned;
     dialog({
-      icon: ban ? '⛔' : '✅',
-      title: ban ? 'Ban this user?' : 'Unban this user?',
-      message: ban
-        ? 'Their passwords, votes and bookmarks disappear for everyone else. They still see everything themselves.'
-        : 'Their passwords and votes show again for everyone.',
-      confirm: ban ? 'Ban user' : 'Unban user',
+      icon: '⛔',
+      title: 'Ban this user?',
+      message: 'This cannot be undone. Their passwords, votes and bookmarks disappear for everyone else. They still see everything themselves.',
+      confirm: 'Ban user',
       secondary: 'Cancel',
       onConfirm: async () => {
         try {
-          await api(`/admin/users/${id}/${ban ? 'ban' : 'unban'}`, { method: 'POST' });
-          setOther((o) => (o ? { ...o, banned: ban } : o));
-          toast({ type: 'success', title: ban ? 'User banned' : 'User unbanned', message: '', icon: ban ? '⛔' : '✅' });
+          await api(`/admin/users/${id}/ban`, { method: 'POST' });
+          setOther((o) => (o ? { ...o, banned: true } : o));
+          toast({ type: 'success', title: 'User banned', message: '', icon: '⛔' });
         } catch (err) {
-          toast({ type: 'error', title: 'Could not change the ban', message: err.message });
+          toast({ type: 'error', title: 'Could not ban', message: err.message });
         }
       },
     });
@@ -225,7 +223,9 @@ export default function Profile() {
             <button className="btn ghost small" onClick={() => setSharing(true)}>📤 Share profile</button>
             {isOwn && <button className="btn ghost small" onClick={startTour}>🧭 Replay tour</button>}
             {me?.user?.isAdmin && !isOwn && other && (
-              <button className="btn ghost small danger" onClick={toggleBan}>{other.banned ? '✅ Unban user' : '⛔ Ban user'}</button>
+              other.banned
+                ? <button className="btn ghost small danger" disabled>⛔ Banned</button>
+                : <button className="btn ghost small danger" onClick={toggleBan}>⛔ Ban user</button>
             )}
             {!isOwn && me && (
               <button className="btn ghost small" onClick={() => setUserReportOpen(true)}>🚩 Report user</button>

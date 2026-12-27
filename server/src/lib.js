@@ -160,6 +160,26 @@ export async function unlockAchievements(userId) {
   return newly;
 }
 
+// Re-check every achievement of a user against current stats: earn the ones now qualified and remove the ones
+// that no longer qualify (used after a ban, when votes from the banned user stop counting).
+// Returns the removed codes.
+export async function recheckAchievements(userId) {
+  const stats = (await statsFor([userId])).get(userId);
+  if (!stats) return [];
+  const removed = [];
+  for (const def of ACHIEVEMENTS) {
+    const owned = stats.achievements.includes(def.code);
+    const qualifies = def.test(stats);
+    if (owned && !qualifies) {
+      await pool.query('DELETE FROM user_achievements WHERE user_id = $1 AND code = $2', [userId, def.code]);
+      removed.push(def.code);
+    } else if (!owned && qualifies) {
+      await pool.query('INSERT INTO user_achievements (user_id, code) VALUES ($1, $2) ON CONFLICT DO NOTHING', [userId, def.code]);
+    }
+  }
+  return removed;
+}
+
 // ---------- Guest names ----------
 const ADJECTIVES = ['Sleepy', 'Turbo', 'Pixel', 'Cosmic', 'Lucky', 'Neon', 'Ninja', 'Mighty', 'Chill', 'Sneaky', 'Shiny', 'Brave', 'Groovy', 'Retro', 'Hyper', 'Mellow'];
 const ANIMALS = ['Panda', 'Fox', 'Otter', 'Dragon', 'Koala', 'Falcon', 'Tiger', 'Penguin', 'Wolf', 'Hamster', 'Narwhal', 'Owl', 'Gecko', 'Raccoon', 'Lynx', 'Capybara'];
