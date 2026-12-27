@@ -7,6 +7,7 @@ import TakedownModal from '../TakedownModal.jsx';
 import LocationLabels from '../LocationLabels.jsx';
 import { regionText } from '../RegionPicker.jsx';
 import { useAuth, useToast } from '../state.jsx';
+import { takeAdFlow } from '../ads.js';
 
 export default function Location() {
   const { id } = useParams();
@@ -41,18 +42,21 @@ export default function Location() {
       },
     });
 
-  const load = () =>
-    api(`/locations/${id}?sort=${sort}`)
-      .then((d) => {
-        setData(d);
-        setError('');
-      })
-      .catch((e) => setError(e.message))
-      .finally(() => setLoading(false));
+  // Loads the location. When the page was opened by a link with an ad, the loading screen stays until the ad flow ends too.
+  const load = (adFlow = null) =>
+    Promise.all([
+      api(`/locations/${id}?sort=${sort}`)
+        .then((d) => {
+          setData(d);
+          setError('');
+        })
+        .catch((e) => setError(e.message)),
+      adFlow,
+    ]).finally(() => setLoading(false));
 
   useEffect(() => {
     setLoading(true);
-    load();
+    load(takeAdFlow(routeLocation.state));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, sort]);
 
