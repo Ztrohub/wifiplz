@@ -680,3 +680,12 @@ a.admin-pill:hover { border-color: var(--primary); }
 .switch-row input[type='checkbox']:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .switch-row > span { display: flex; flex-direction: column; gap: 0.15rem; min-width: 0; }
 .switch-row small { font-size: 0.85rem; }
+
+/* SID and Username on the post card: labels in one column, values in a second column */
+.sid-grid { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 0.45rem; row-gap: 0.25rem; align-items: baseline; margin: 0; }
+.sid-row { display: contents; }
+.sid-grid .field-label { margin-right: 0; white-space: nowrap; }
+.sid-value { min-width: 0; overflow-wrap: anywhere; font-family: var(--serif); font-size: 1.15rem; font-weight: 700; line-height: 1.25; color: var(--ink, #1f2a2e); }
+.sid-grid.is-compact { margin-top: 0.1rem; }
+.sid-grid.is-compact .sid-value { font-family: inherit; font-size: 0.875rem; font-weight: 400; line-height: 1.4; color: var(--muted); }
+.sid-grid.is-compact .field-label { font-size: 0.78rem; }
