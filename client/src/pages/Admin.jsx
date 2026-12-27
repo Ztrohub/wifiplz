@@ -279,6 +279,7 @@ export default function Admin() {
                     <div className="report-facts small">
                       <p><strong>Location:</strong> {r.location || '—'}</p>
                       <p><strong>SSID:</strong> {r.ssid || '—'}</p>
+                      {r.username && <p><strong>Username:</strong> <code>{r.username}</code></p>}
                       <p><strong>Password:</strong> {r.password ? <code>{r.password}</code> : <span className="muted">not kept (post deleted before this was saved)</span>}</p>
                       {!r.postId && <p className="muted">The password has been deleted.</p>}
                       {r.pendingForPost > 1 && <p className="muted">{r.pendingForPost} reports on this password</p>}

@@ -1211,6 +1211,7 @@ async function reportList() {
       "COALESCE(p.ssid, r.snap_ssid) AS ssid, COALESCE(l.name, r.snap_location) AS location_name, " +
       "COALESCE(p.location_id, r.snap_location_id) AS location_id, " +
       "COALESCE(p.password_enc, r.snap_password_enc) AS password_enc, " +
+      "COALESCE(p.username_enc, r.snap_username_enc) AS username_enc, " +
       "COALESCE(u.id, r.snap_author_id) AS author_id, COALESCE(u.display_name, r.snap_author) AS author, " +
       "ru.id AS reporter_id, ru.display_name AS reporter, " +
       "(SELECT COUNT(*) FROM post_reports x WHERE x.post_id = r.post_id AND x.status = 'pending')::int AS pending_for_post " +
@@ -1231,6 +1232,7 @@ async function reportList() {
     ssid: r.ssid,
     location: r.location_name,
     password: r.password_enc ? decryptPassword(r.password_enc) : null,
+    username: r.username_enc ? decryptPassword(r.username_enc) : null,
     authorId: r.author_id,
     author: r.author,
     reporterId: r.reporter_id,
@@ -1259,7 +1261,7 @@ router.post(
     // Keep the reports (greyed out in the admin inbox): save what they were about first.
     await pool.query(
       "UPDATE post_reports r SET snap_ssid = p.ssid, snap_location = l.name, snap_author = u.display_name, " +
-        "snap_location_id = p.location_id, snap_author_id = p.user_id, snap_password_enc = p.password_enc, " +
+        "snap_location_id = p.location_id, snap_author_id = p.user_id, snap_password_enc = p.password_enc, snap_username_enc = p.username_enc, " +
         "status = 'dismissed', decided_at = now(), read_at = COALESCE(r.read_at, now()) " +
         "FROM posts p JOIN locations l ON l.id = p.location_id JOIN users u ON u.id = p.user_id " +
         "WHERE p.id = $1 AND r.post_id = p.id",
