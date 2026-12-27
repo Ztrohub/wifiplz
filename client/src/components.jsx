@@ -422,7 +422,7 @@ export function Navbar() {
   const { me } = useAuth();
   return (
     <header className="navbar">
-      <Link to="/" className="logo"><span className="logo-mark">📶</span> WifiPlz</Link>
+      <Link to="/" className="logo" aria-label="WifiPlz home"><img src="/logo-mark.png" alt="WifiPlz" className="logo-img" /></Link>
       <nav className="nav-links">
         <NavLink to="/" end>Home</NavLink>
         <NavLink to="/share">Share Wi-Fi</NavLink>

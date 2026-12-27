@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { Capacitor } from '@capacitor/core';
 
 export const COOKIE_KEY = 'wifiplz.cookieConsent';
 
 // Shown until the visitor answers once. The answer is remembered in this browser.
+// The APK (native app) never shows it.
 export default function CookieBanner() {
   const [answer, setAnswer] = useState(() => localStorage.getItem(COOKIE_KEY));
-  if (answer) return null;
+  if (answer || Capacitor.isNativePlatform()) return null;
 
   const choose = (value) => {
     localStorage.setItem(COOKIE_KEY, value);
