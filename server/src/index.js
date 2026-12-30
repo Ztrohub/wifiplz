@@ -22,7 +22,8 @@ if (isProduction && !(process.env.JWT_SECRET || process.env.APP_SECRET)) {
 
 // Behind the Cloudflare tunnel (or any reverse proxy) the client address is in X-Forwarded-For.
 // One trusted hop lets rate limits and Turnstile see the real visitor address.
-app.set('trust proxy', 1);
+// Number of reverse proxies in front of the API. 1 = Nginx Proxy Manager only; 2 = Cloudflare proxy plus Nginx Proxy Manager.
+app.set('trust proxy', Number(process.env.TRUST_PROXY) || 1);
 app.disable('x-powered-by');
 
 // Security headers. The CSP is off for now: Google sign-in and Turnstile load their own scripts.

@@ -1,6 +1,9 @@
-# WifiPlz server only: the API. No website, no database and no reverse proxy in this file.
-# The edge proxy (docker-compose.edge.yml) sends APP_DOMAIN to this container. The PostgreSQL database must
-# already run on this machine, and DATABASE_URL in .env.prod points to it.
+# WifiPlz server only: the API. No reverse proxy, no HTTPS, no published ports, no database.
+# Nginx Proxy Manager (on the external network web-network) forwards APP_DOMAIN to this container.
+#
+# Container name:  wifiplz-api
+# Internal port:   4000   (in Nginx Proxy Manager: Forward Hostname wifiplz-api, Forward Port 4000)
+# The PostgreSQL database runs on this machine. DATABASE_URL in .env.prod uses host.docker.internal to reach it.
 #
 # Start:   docker compose --env-file .env.prod -f docker-compose.server.yml up -d --build
 # Logs:    docker compose --env-file .env.prod -f docker-compose.server.yml logs -f api
@@ -19,14 +22,13 @@ services:
       NODE_ENV: production
       PORT: "4000"
     extra_hosts:
-      # Lets DATABASE_URL use host.docker.internal to reach a database on this machine.
+      # Lets DATABASE_URL use host.docker.internal to reach the database on this machine.
       - "host.docker.internal:host-gateway"
     expose:
       - "4000"
     networks:
-      - edge
+      - web-network
 
 networks:
-  edge:
-    name: wifiplz-edge
+  web-network:
     external: true

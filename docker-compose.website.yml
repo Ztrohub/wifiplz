@@ -1,5 +1,9 @@
 # WifiPlz website only: the promo homepage, Privacy Policy, Delete account page and app-ads.txt.
-# No ports are published. The edge proxy (docker-compose.edge.yml) sends SITE_DOMAIN to this container.
+# A small web server (Caddy, plain HTTP inside the container) serves the website/ folder. No HTTPS, no published ports.
+# Nginx Proxy Manager (on the external network web-network) forwards SITE_DOMAIN to this container.
+#
+# Container name:  wifiplz-website
+# Internal port:   80     (in Nginx Proxy Manager: Forward Hostname wifiplz-website, Forward Port 80)
 #
 # Start:   docker compose --env-file .env.prod -f docker-compose.website.yml up -d
 # Logs:    docker compose --env-file .env.prod -f docker-compose.website.yml logs -f website
@@ -11,13 +15,14 @@ services:
     image: caddy:2-alpine
     container_name: wifiplz-website
     restart: unless-stopped
+    expose:
+      - "80"
     volumes:
       - ./deploy/Caddyfile.website:/etc/caddy/Caddyfile:ro
       - ./website:/srv/website:ro
     networks:
-      - edge
+      - web-network
 
 networks:
-  edge:
-    name: wifiplz-edge
+  web-network:
     external: true
