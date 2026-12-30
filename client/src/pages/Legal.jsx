@@ -14,9 +14,6 @@ function LegalPage({ title, children }) {
   );
 }
 
-// Placeholder text is shown in brackets so it is not mistaken for real details.
-const Placeholder = ({ children }) => <mark className="legal-placeholder">[{children}]</mark>;
-
 export function Privacy() {
   return (
     <LegalPage title="Privacy Policy">
@@ -27,8 +24,7 @@ export function Privacy() {
 
       <h2>Who runs WifiPlz</h2>
       <p>
-        WifiPlz is operated by <Placeholder>operator name</Placeholder>, <Placeholder>business address</Placeholder>.
-        Questions about privacy can be sent to <Placeholder>privacy contact email</Placeholder> or through the feedback form.
+        WifiPlz is operated by Ztroid Labs. Questions about privacy can be sent to ztroidmail@gmail.com or through the feedback form.
       </p>
 
       <h2>What we collect</h2>
@@ -96,7 +92,7 @@ export function Privacy() {
       <h2>Third parties</h2>
       <ul>
         <li><strong>Google:</strong> when you use Google sign-in, Google processes that sign-in under its own privacy policy. The site loads fonts from Google Fonts, so your browser connects to Google's servers.</li>
-        <li><strong>Hosting:</strong> the service is hosted by <Placeholder>hosting provider</Placeholder>.</li>
+        <li><strong>Hosting:</strong> the service is hosted by Oracle Cloud.</li>
       </ul>
       <p>
         We do not sell your personal data. If we add advertising in the future, for example through Google AdSense or Google Ad
@@ -107,8 +103,7 @@ export function Privacy() {
       <p>
         We keep your data while your account exists. You can delete your account at any time, in the app or on the website (see{' '}
         <Link to="/delete-account">How to delete your account</Link>). Deleting an account removes its posts, votes, bookmarks and
-        achievements from our live database at once. Backups are overwritten on their normal schedule.{' '}
-        <Placeholder>backup retention period to be confirmed</Placeholder>
+        achievements from our live database at once. Backups are overwritten on their normal schedule.
       </p>
 
       <h2>Your choices</h2>
@@ -176,10 +171,9 @@ export function Terms() {
       <h2>Changes</h2>
       <p>We may update these terms. The date above shows when they last changed.</p>
 
-      <h2>Governing law and contact</h2>
+      <h2>Contact</h2>
       <p>
-        These terms are governed by the laws of <Placeholder>jurisdiction</Placeholder>. Questions can be sent through the
-        <Link to="/contact"> contact page</Link>.
+        Questions about these terms can be sent through the <Link to="/contact">contact page</Link>.
       </p>
     </LegalPage>
   );
@@ -194,10 +188,7 @@ export function Contact() {
           <strong>Feedback form:</strong> <Link to="/feedback">send feedback in the app</Link>. Signed-in and guest players can both use it.
         </li>
         <li>
-          <strong>Email:</strong> <Placeholder>contact email</Placeholder>
-        </li>
-        <li>
-          <strong>Postal address:</strong> <Placeholder>business address</Placeholder>
+          <strong>Email:</strong> ztroidmail@gmail.com
         </li>
       </ul>
       <p className="muted small">
