@@ -50,11 +50,22 @@ app.use('/api/auth', rateLimit({ windowMs: 60_000, max: 30 }));
 app.use('/api', rateLimit({ windowMs: 60_000, max: 300 }));
 app.use('/api', api);
 
+// Health check. Returns only the status, never versions, settings, database details or errors.
+// It is also the root page of the API domain on the server-only deployment (no web app there).
+const healthy = (_req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({ status: 'ok' });
+};
+app.get('/api/health', healthy);
+
 // If a production build exists (client/dist), serve the app from the same origin.
 // Used for sharing over a tunnel: one port serves both the pages and the API.
 // Hashed files under /assets never change, so browsers and CDNs may keep them for a year.
 // index.html is always revalidated so a new build is picked up at once.
 const clientDist = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../client/dist');
+if (!fs.existsSync(path.join(clientDist, 'index.html'))) {
+  app.get('/', healthy);
+}
 if (fs.existsSync(path.join(clientDist, 'index.html'))) {
   app.use(
     express.static(clientDist, {
