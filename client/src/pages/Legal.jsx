@@ -129,9 +129,9 @@ export function Terms() {
 
       <h2>What WifiPlz is for</h2>
       <p>
-        WifiPlz lets people share Wi-Fi networks that are open to the public, such as cafés, libraries, parks, and shops. Only
-        share a network if you are allowed to. Do not share passwords for home, office, or private networks without the permission
-        of the people who own or manage them.
+        WifiPlz lets people share Wi-Fi networks that are open to the public, such as cafés, libraries, parks, and shops. You may
+        only share a password for a public network, or a network whose owner or manager has given you permission to share it.
+        Do not share passwords for home, office, or private networks without that permission.
       </p>
 
       <h2>Your account</h2>
@@ -151,6 +151,19 @@ export function Terms() {
       <p>
         If you manage a location, you can ask for its passwords to be removed. We review requests and may hide the location's
         passwords while a request is pending, and we may remove them after review.
+      </p>
+
+      <h2>Reporting</h2>
+      <p>
+        Every shared password and every player profile has a <strong>Report</strong> button. Use it for content that is illegal,
+        harmful, spam, a private network, or otherwise breaks these terms. Each report is sent to our admin team for review.
+      </p>
+
+      <h2>Moderation</h2>
+      <p>
+        Content posted by players, including network names, passwords, location details, and profiles, is reviewed by our admin
+        team when it is reported or when a takedown request is made. We may hide or remove content, and we may limit or suspend
+        accounts that break these terms. We do not review every post before it appears.
       </p>
 
       <h2>No guarantees</h2>
