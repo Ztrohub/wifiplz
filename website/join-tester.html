@@ -106,12 +106,11 @@
         enableInstall();
       });
 
-      installBtn.addEventListener('click', function (event) {
+      installBtn.addEventListener('click', function () {
+        // The grey button still opens the store link; only its look changes until the group is joined.
         if (!joined) {
-          event.preventDefault();
-          note.textContent = 'Please join the tester group first (Step 1).';
+          note.textContent = 'You can install now, but please join the tester group first (Step 1) so the app can be used.';
           note.classList.add('is-warn');
-          joinBtn.scrollIntoView({ behavior: 'smooth', block: 'center' });
         }
       });
     })();
