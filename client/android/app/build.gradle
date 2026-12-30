@@ -16,8 +16,28 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // Release signing. The keystore and its passwords live outside the repository (see keystore.properties
+    // in the user's Android-Setup/keystore folder). Without that file, release builds stay unsigned.
+    def releaseKeyProps = new Properties()
+    def releaseKeyPropsFile = file("${System.getProperty('user.home')}/Android-Setup/keystore/keystore.properties")
+    if (releaseKeyPropsFile.exists()) {
+        releaseKeyProps.load(new FileInputStream(releaseKeyPropsFile))
+    }
+    signingConfigs {
+        release {
+            if (releaseKeyPropsFile.exists()) {
+                storeFile file(releaseKeyProps['storeFile'])
+                storePassword releaseKeyProps['storePassword']
+                keyAlias releaseKeyProps['keyAlias']
+                keyPassword releaseKeyProps['keyPassword']
+            }
+        }
+    }
     buildTypes {
         release {
+            if (releaseKeyPropsFile.exists()) {
+                signingConfig signingConfigs.release
+            }
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
