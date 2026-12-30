@@ -69,6 +69,18 @@ main { flex: 1; }
 .lead { font-size: 18px; color: var(--muted); margin: 0 0 28px; max-width: 540px; }
 .play-badge { display: inline-block; }
 .play-badge img { height: 60px; width: auto; display: block; }
+.cta-button {
+  display: inline-block;
+  padding: 16px 28px;
+  border-radius: var(--radius);
+  background: var(--primary);
+  color: #ffffff;
+  font-weight: 600;
+  font-size: 18px;
+  text-decoration: none;
+  box-shadow: var(--shadow);
+}
+.cta-button:hover { filter: brightness(1.05); }
 
 .hero-card {
   background: var(--surface);
