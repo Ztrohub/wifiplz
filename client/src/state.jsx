@@ -8,6 +8,17 @@ const AuthContext = createContext(null);
 
 // Last profile we saw, kept on this device so the app still opens offline. The email is not stored.
 const ME_KEY = 'wifiplz.me';
+
+// Rejects if the promise does not settle in time, so a stuck request cannot freeze a button.
+function within(ms, promise) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("Timed out.")), ms);
+    promise.then(
+      (value) => { clearTimeout(timer); resolve(value); },
+      (err) => { clearTimeout(timer); reject(err); }
+    );
+  });
+}
 function cachedMe() {
   try {
     return JSON.parse(localStorage.getItem(ME_KEY) || 'null');
@@ -90,11 +101,19 @@ export function AuthProvider({ children }) {
 
   // Back to a fresh guest on this device. The account and its data stay on the server.
   const logout = useCallback(async () => {
+    // Drop the login and the saved profile first, so the app never shows the old account while the rest runs.
     clearToken();
+    localStorage.removeItem(ME_KEY);
+    setMe(null);
     // Forget the Google account on this device, so the next sign-in lets the person pick any account.
-    await nativeGoogleSignOut();
+    // Google can leave this call hanging on some phones, so wait at most 4 seconds and carry on.
+    await within(4000, nativeGoogleSignOut()).catch(() => {});
     window.google?.accounts?.id?.disableAutoSelect?.();
-    await createGuest();
+    try {
+      await within(15000, createGuest());
+    } catch {
+      throw new Error("You are logged out on this phone. Connect to the internet to continue as a new guest.");
+    }
   }, [createGuest]);
 
   return (
