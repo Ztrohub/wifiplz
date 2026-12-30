@@ -4,9 +4,40 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Join the WifiPlz tester program</title>
-  <meta name="description" content="How to join the WifiPlz closed testing program on Google Play and install the app." />
+  <meta name="description" content="How to join the WifiPlz closed testing program and install the app from Google Play." />
   <link rel="icon" href="assets/logo-mark.png" />
   <link rel="stylesheet" href="style.css" />
+  <style>
+    .tester-steps { display: flex; flex-direction: column; gap: 16px; margin: 28px 0 8px; }
+    .tester-btn {
+      display: block;
+      width: 100%;
+      text-align: center;
+      padding: 18px 20px;
+      border-radius: var(--radius);
+      font-family: var(--sans);
+      font-size: 18px;
+      font-weight: 600;
+      text-decoration: none;
+      border: 2px solid var(--primary);
+      background: var(--primary);
+      color: #ffffff;
+      cursor: pointer;
+      box-shadow: var(--shadow);
+    }
+    .tester-btn:hover { filter: brightness(1.05); }
+    .tester-btn.is-waiting {
+      background: #c9cdcf;
+      border-color: #c9cdcf;
+      color: #5f676a;
+      box-shadow: none;
+    }
+    .tester-btn.is-waiting:hover { filter: none; }
+    .tester-btn-label { display: block; }
+    .tester-btn-hint { display: block; font-size: 14px; font-weight: 400; margin-top: 4px; opacity: 0.9; }
+    .tester-note { min-height: 24px; color: var(--muted); font-size: 15px; margin: 8px 0 0; }
+    .tester-note.is-warn { color: var(--ink); font-weight: 600; }
+  </style>
 </head>
 <body>
   <header class="top">
@@ -20,19 +51,22 @@
     <section class="legal">
       <div class="legal-card">
         <h1>Join the WifiPlz tester program</h1>
-        <p class="muted">Follow these three steps to join the closed test and install WifiPlz from Google Play.</p>
+        <p class="muted">Two steps: join the tester group first, then install the app from Google Play.</p>
 
-        <h2>Step 1: Join the Google group</h2>
-        <p>
-          Open the tester group and click <b>Join group</b>. You need to be signed in with the Google account you will use on your phone.
-        </p>
-        <p><a class="play-badge-link" href="https://groups.google.com/g/ztroid-labs-tester" target="_blank" rel="noopener">Open the WifiPlz tester group</a></p>
+        <div class="tester-steps">
+          <h2>Step 1: Join the tester group</h2>
+          <a id="join-group" class="tester-btn" href="https://groups.google.com/g/ztroid-labs-tester" target="_blank" rel="noopener">
+            <span class="tester-btn-label">Join the tester group</span>
+            <span class="tester-btn-hint">Sign in with the Google account you use on your phone</span>
+          </a>
 
-        <h2>Step 2: Install the app</h2>
-        <p>
-          After you have joined, open the Google Play page for WifiPlz and install the app.
-        </p>
-        <p><a href="https://play.google.com/store/apps/details?id=com.ztroidlabs.wifiplz" target="_blank" rel="noopener">Open WifiPlz on Google Play</a></p>
+          <h2>Step 2: Install the app</h2>
+          <a id="install-app" class="tester-btn is-waiting" href="https://play.google.com/store/apps/details?id=com.ztroidlabs.wifiplz" target="_blank" rel="noopener" aria-disabled="true">
+            <span class="tester-btn-label">Install WifiPlz from Google Play</span>
+            <span id="install-hint" class="tester-btn-hint">Join the group above first</span>
+          </a>
+          <p id="tester-note" class="tester-note" role="status" aria-live="polite"></p>
+        </div>
 
         <h2>Please keep the app installed</h2>
         <p>
@@ -50,5 +84,37 @@
     <p>WifiPlz is operated by Ztroid Labs · <a href="mailto:ztroidmail@gmail.com">ztroidmail@gmail.com</a></p>
     <p><a href="privacy.html">Privacy Policy</a> · <a href="delete-account.html">Delete your account</a></p>
   </footer>
+
+  <script>
+    (function () {
+      var joinBtn = document.getElementById('join-group');
+      var installBtn = document.getElementById('install-app');
+      var installHint = document.getElementById('install-hint');
+      var note = document.getElementById('tester-note');
+      var joined = false;
+
+      function enableInstall() {
+        joined = true;
+        installBtn.classList.remove('is-waiting');
+        installBtn.removeAttribute('aria-disabled');
+        installHint.textContent = 'Tap to open the Google Play page and install';
+        note.textContent = '';
+        note.classList.remove('is-warn');
+      }
+
+      joinBtn.addEventListener('click', function () {
+        enableInstall();
+      });
+
+      installBtn.addEventListener('click', function (event) {
+        if (!joined) {
+          event.preventDefault();
+          note.textContent = 'Please join the tester group first (Step 1).';
+          note.classList.add('is-warn');
+          joinBtn.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+      });
+    })();
+  </script>
 </body>
 </html>
