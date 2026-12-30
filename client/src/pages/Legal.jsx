@@ -102,8 +102,10 @@ export function Privacy() {
       <h2>How long we keep data</h2>
       <p>
         We keep your data while your account exists. You can delete your account at any time, in the app or on the website (see{' '}
-        <Link to="/delete-account">How to delete your account</Link>). Deleting an account removes its posts, votes, bookmarks and
-        achievements from our live database at once. Backups are overwritten on their normal schedule.
+        <Link to="/delete-account">How to delete your account</Link>). Deleting an account removes its posts (with the votes and
+        reports on them), bookmarks, achievements and blocks from our live database at once. Votes you cast on other people's
+        posts, hotspots you added, and feedback you sent are kept without your name, and are not deleted on a schedule.
+        Backups are kept for 30 days. Deletion requests that are not made in the app are processed within 30 days.
       </p>
 
       <h2>Your choices</h2>
@@ -216,8 +218,10 @@ export function DeleteAccount() {
   return (
     <LegalPage title="Delete your account">
       <p>
-        You can delete your WifiPlz account and its data at any time. Deleting an account removes your posts, votes,
-        bookmarks and achievements. This cannot be undone.
+        You can delete your WifiPlz account and its data at any time. Deleting an account is permanent and removes your
+        account, display name and sign-in details, your posts (with the votes and reports on them), bookmarks, achievements and
+        blocked players. Votes you cast on other people's posts, hotspots you added, and feedback you sent are kept without your
+        name. Requests made outside the app are processed within 30 days, and backups are kept for 30 days.
       </p>
 
       <h2>In the Android app</h2>
