@@ -5,8 +5,26 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>WifiPlz: find and share public Wi-Fi</title>
   <meta name="description" content="WifiPlz is a community app where players share Wi-Fi network names and passwords for public places." />
+  <meta name="theme-color" content="#2f6f5e" />
+  <link rel="canonical" href="https://wifiplz.lukasbudi.my.id/" />
   <link rel="icon" href="assets/logo-mark.png" />
-  <link rel="stylesheet" href="style.css?v=2" />
+
+  <!-- Link preview (Open Graph / Twitter). The image is 1200x630. -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="WifiPlz" />
+  <meta property="og:title" content="WifiPlz: find public Wi-Fi near you" />
+  <meta property="og:description" content="Share and vote on Wi-Fi passwords for cafés, libraries and parks. Join the tester program." />
+  <meta property="og:url" content="https://wifiplz.lukasbudi.my.id/" />
+  <meta property="og:image" content="https://wifiplz.lukasbudi.my.id/assets/og-image.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="WifiPlz app screen with the Join the tester program button" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="WifiPlz: find public Wi-Fi near you" />
+  <meta name="twitter:description" content="Share and vote on Wi-Fi passwords for cafés, libraries and parks." />
+  <meta name="twitter:image" content="https://wifiplz.lukasbudi.my.id/assets/og-image.png" />
+
+  <link rel="stylesheet" href="style.css?v=3" />
 </head>
 <body>
   <header class="top">
@@ -19,31 +37,42 @@
   <main>
     <section class="hero">
       <div class="hero-text">
+        <span class="eyebrow">Closed test on Google Play</span>
         <h1>Find public Wi-Fi near you</h1>
         <p class="lead">
           WifiPlz is a community app where players share the Wi-Fi network names and passwords of cafés, libraries, parks,
           and shops. Search a place, see what works, and vote on which passwords are still good.
         </p>
-        <a class="cta-button" href="join-tester.html">Join the tester program</a>
+        <a class="cta-button" href="join-tester.html">
+          <span>Join the tester program</span>
+          <span class="cta-arrow" aria-hidden="true">→</span>
+        </a>
+        <p class="cta-note">Free to join. Two steps and you are testing.</p>
       </div>
-      <div class="hero-card" aria-hidden="true">
-        <div class="mock-title">Popular hotspots</div>
-        <div class="mock-row"><span>Corner Café</span><b>👍 24</b></div>
-        <div class="mock-row"><span>Central Library, 2nd floor</span><b>👍 18</b></div>
-        <div class="mock-row"><span>Riverside Park</span><b>👍 9</b></div>
+
+      <div class="phone-stage" aria-hidden="true">
+        <div class="phone phone-back">
+          <img src="assets/app-hotspot.png" alt="" />
+        </div>
+        <div class="phone phone-front">
+          <img src="assets/app-home.png" alt="" />
+        </div>
       </div>
     </section>
 
     <section class="features">
       <div class="feature">
+        <span class="feature-icon" aria-hidden="true">📶</span>
         <h2>Share what works</h2>
         <p>Post the network name and password for a public place. Other players can see it and vote on it.</p>
       </div>
       <div class="feature">
+        <span class="feature-icon" aria-hidden="true">👍</span>
         <h2>Vote on passwords</h2>
         <p>Thumbs up and down show which passwords still work, so the best ones rise to the top.</p>
       </div>
       <div class="feature">
+        <span class="feature-icon" aria-hidden="true">🛡️</span>
         <h2>Report and block</h2>
         <p>Report a password or a player that breaks our rules, and block players whose posts you do not want to see.</p>
       </div>
