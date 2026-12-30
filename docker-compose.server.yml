@@ -1,16 +1,15 @@
-# WifiPlz server only: the API + Caddy for HTTPS on APP_DOMAIN. No website and no web app:
-# the website runs separately (docker-compose.website.yml) and players use the Android app.
-# The PostgreSQL database is NOT in this file. It must already run on this machine, and DATABASE_URL in .env.prod points to it.
+# WifiPlz server only: the API. No website, no database and no reverse proxy in this file.
+# The edge proxy (docker-compose.edge.yml) sends APP_DOMAIN to this container. The PostgreSQL database must
+# already run on this machine, and DATABASE_URL in .env.prod points to it.
 #
-# Ports 80 and 443 are used by this file. Do not run docker-compose.website.yml on the same machine (see that file).
-# Setup: copy .env.production.example to .env.prod, fill it in, then run:
-#   docker compose --env-file .env.prod -f docker-compose.server.yml up -d --build
-# Logs:   docker compose --env-file .env.prod -f docker-compose.server.yml logs -f api
-# Stop:   docker compose --env-file .env.prod -f docker-compose.server.yml down
+# Start:   docker compose --env-file .env.prod -f docker-compose.server.yml up -d --build
+# Logs:    docker compose --env-file .env.prod -f docker-compose.server.yml logs -f api
+# Stop:    docker compose --env-file .env.prod -f docker-compose.server.yml down
 name: wifiplz-server
 
 services:
   api:
+    container_name: wifiplz-api
     build:
       context: ./server
       dockerfile: Dockerfile
@@ -24,23 +23,10 @@ services:
       - "host.docker.internal:host-gateway"
     expose:
       - "4000"
+    networks:
+      - edge
 
-  caddy:
-    image: caddy:2-alpine
-    restart: unless-stopped
-    ports:
-      - "80:80"
-      - "443:443"
-      - "443:443/udp"
-    environment:
-      APP_DOMAIN: ${APP_DOMAIN:?Set APP_DOMAIN in .env.prod}
-    volumes:
-      - ./deploy/Caddyfile.api:/etc/caddy/Caddyfile:ro
-      - caddy-data:/data
-      - caddy-config:/config
-    depends_on:
-      - api
-
-volumes:
-  caddy-data:
-  caddy-config:
+networks:
+  edge:
+    name: wifiplz-edge
+    external: true

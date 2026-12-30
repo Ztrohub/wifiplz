@@ -1,7 +1,5 @@
-# Promo website and public pages only (docker-compose.website.yml). Caddy gets the HTTPS certificate automatically.
-# SITE_DOMAIN must point (DNS A record) to this server first.
-
-{$SITE_DOMAIN} {
+# Plain HTTP inside the wifiplz-website container. The edge proxy (docker-compose.edge.yml) does HTTPS.
+:80 {
 	encode zstd gzip
 	header {
 		X-Content-Type-Options nosniff

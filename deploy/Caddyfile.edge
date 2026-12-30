@@ -1,0 +1,13 @@
+# Shared reverse proxy (docker-compose.edge.yml). It owns ports 80 and 443 and gets HTTPS certificates automatically.
+# Each domain is routed to its container on the wifiplz-edge network. A container that is not running on this
+# machine gives a 502 for its domain, which is expected when the domain's DNS points to another machine.
+
+{$APP_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy wifiplz-api:4000
+}
+
+{$SITE_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy wifiplz-website:80
+}
