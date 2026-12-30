@@ -1,0 +1,32 @@
+# WifiPlz website only: the promo homepage, Privacy Policy, Delete account page and app-ads.txt.
+# It runs its own Caddy for HTTPS. It does NOT include the API (see docker-compose.server.yml).
+#
+# Ports: this file and docker-compose.server.yml both need ports 80 and 443. Two services cannot share them
+# on one machine. Run the website on a different machine from the API, or use docker-compose.prod.yml
+# (one Caddy for both domains) when both must run on the same machine.
+#
+# Setup: in .env.prod, set SITE_DOMAIN (only that line is needed here), then run:
+#   docker compose --env-file .env.prod -f docker-compose.website.yml up -d
+# Logs:   docker compose --env-file .env.prod -f docker-compose.website.yml logs -f caddy
+# Stop:   docker compose --env-file .env.prod -f docker-compose.website.yml down
+name: wifiplz-website
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      SITE_DOMAIN: ${SITE_DOMAIN:?Set SITE_DOMAIN in .env.prod}
+    volumes:
+      - ./deploy/Caddyfile.website:/etc/caddy/Caddyfile:ro
+      - ./website:/srv/website:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  caddy-data:
+  caddy-config:

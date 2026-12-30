@@ -1,0 +1,7 @@
+# API only (docker-compose.server.yml). Caddy gets the HTTPS certificate automatically.
+# APP_DOMAIN must point (DNS A record) to this server first.
+
+{$APP_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy api:4000
+}

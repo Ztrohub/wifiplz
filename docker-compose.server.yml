@@ -1,7 +1,8 @@
-# WifiPlz server only: the API + Caddy for HTTPS and the public pages
-# (homepage, Privacy Policy, Delete account page). No web app: players use the Android app.
+# WifiPlz server only: the API + Caddy for HTTPS on APP_DOMAIN. No website and no web app:
+# the website runs separately (docker-compose.website.yml) and players use the Android app.
 # The PostgreSQL database is NOT in this file. It must already run on this machine, and DATABASE_URL in .env.prod points to it.
 #
+# Ports 80 and 443 are used by this file. Do not run docker-compose.website.yml on the same machine (see that file).
 # Setup: copy .env.production.example to .env.prod, fill it in, then run:
 #   docker compose --env-file .env.prod -f docker-compose.server.yml up -d --build
 # Logs:   docker compose --env-file .env.prod -f docker-compose.server.yml logs -f api
@@ -33,10 +34,8 @@ services:
       - "443:443/udp"
     environment:
       APP_DOMAIN: ${APP_DOMAIN:?Set APP_DOMAIN in .env.prod}
-      SITE_DOMAIN: ${SITE_DOMAIN:?Set SITE_DOMAIN in .env.prod}
     volumes:
-      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
-      - ./website:/srv/website:ro
+      - ./deploy/Caddyfile.api:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
       - caddy-config:/config
     depends_on:

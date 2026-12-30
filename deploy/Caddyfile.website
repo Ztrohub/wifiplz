@@ -1,0 +1,13 @@
+# Promo website and public pages only (docker-compose.website.yml). Caddy gets the HTTPS certificate automatically.
+# SITE_DOMAIN must point (DNS A record) to this server first.
+
+{$SITE_DOMAIN} {
+	encode zstd gzip
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+	}
+	root * /srv/website
+	try_files {path} {path}.html {path}/index.html
+	file_server
+}
