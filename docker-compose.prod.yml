@@ -51,7 +51,7 @@ services:
       - "443:443"
       - "443:443/udp"
     environment:
-      APP_DOMAIN: ${APP_DOMAIN:?Set APP_DOMAIN in .env.prod}
+      API_DOMAIN: ${API_DOMAIN:?Set API_DOMAIN in .env.prod}
       SITE_DOMAIN: ${SITE_DOMAIN:?Set SITE_DOMAIN in .env.prod}
     volumes:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro

@@ -1,5 +1,5 @@
 # WifiPlz server only: the API. No reverse proxy, no HTTPS, no published ports, no database.
-# Nginx Proxy Manager (on the external network web-network) forwards APP_DOMAIN to this container.
+# Nginx Proxy Manager (on the external network web-network) forwards API_DOMAIN to this container.
 #
 # Container name:  wifiplz-api
 # Internal port:   4000   (in Nginx Proxy Manager: Forward Hostname wifiplz-api, Forward Port 4000)

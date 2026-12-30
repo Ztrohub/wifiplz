@@ -1,6 +1,6 @@
 # Caddy gets HTTPS certificates automatically. Both domains must point (DNS A record) to the server first.
 
-{$APP_DOMAIN} {
+{$API_DOMAIN} {
 	encode zstd gzip
 	reverse_proxy api:4000
 }
