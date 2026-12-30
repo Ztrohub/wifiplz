@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Launch screen background. The same cream as the WifiPlz logo, so the logo box blends in. Used in light and dark mode. -->
+    <color name="splash_background">#F6F4EF</color>
+</resources>

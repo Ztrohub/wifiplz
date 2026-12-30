@@ -19,10 +19,10 @@
     <!-- Launch screen. Android 12+ reads the window splash attributes below (the icon is the logo box);
          Android 11 and older get the same look from the core-splashscreen library. -->
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
-        <item name="windowSplashScreenBackground">@android:color/white</item>
+        <item name="windowSplashScreenBackground">@color/splash_background</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/splash_icon</item>
         <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
-        <item name="android:windowBackground">@android:color/white</item>
+        <item name="android:windowBackground">@color/splash_background</item>
         <item name="android:forceDarkAllowed">false</item>
     </style>
 </resources>
