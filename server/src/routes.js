@@ -268,6 +268,7 @@ async function queryPosts(where, params, deviceId, viewerId = null) {
      LEFT JOIN votes v ON v.post_id = p.id
        AND (${notBanned('v.user_id')} OR v.user_id = ${viewerParam})
      WHERE (${where}) AND l.taken_down_at IS NULL AND (u.banned_at IS NULL OR p.user_id = ${viewerParam})
+       AND NOT EXISTS (SELECT 1 FROM user_blocks ub WHERE ub.blocker_id = ${viewerParam} AND ub.blocked_id = p.user_id)
      GROUP BY p.id, l.id, u.id
      ORDER BY p.created_at DESC`,
     [...params, deviceId || '', viewerId]
@@ -1182,7 +1183,8 @@ router.get(
     if (!profile) throw httpError(404, 'User not found.');
     const posts = await markBookmarks(await queryPosts('p.user_id = $1', [req.params.id], req.headers['x-device-id'], req.userId), req.userId);
     const flag = (await pool.query('SELECT banned_at FROM users WHERE id = $1', [req.params.id])).rows[0];
-    res.json({ profile, posts, banned: !!flag?.banned_at });
+    const block = (req.userId && (await pool.query('SELECT 1 FROM user_blocks WHERE blocker_id = $1 AND blocked_id = $2', [req.userId, req.params.id])).rows[0]) || null;
+    res.json({ profile, posts, banned: !!flag?.banned_at, blocked: !!block });
   })
 );
 
@@ -1377,6 +1379,33 @@ router.post(
       throw err;
     }
     res.status(201).json({ ok: true });
+  })
+);
+
+// Block a player: their posts are hidden from you (everywhere the app lists posts). Reversible.
+router.post(
+  '/users/:id/block',
+  auth(true),
+  wrap(async (req, res) => {
+    if (!UUID_RE.test(req.params.id)) throw httpError(404, 'User not found.');
+    if (req.params.id === req.userId) throw httpError(403, "You can't block yourself.");
+    const target = (await pool.query('SELECT id FROM users WHERE id = $1', [req.params.id])).rows[0];
+    if (!target) throw httpError(404, 'User not found.');
+    await pool.query(
+      'INSERT INTO user_blocks (blocker_id, blocked_id) VALUES ($1, $2) ON CONFLICT DO NOTHING',
+      [req.userId, req.params.id]
+    );
+    res.json({ ok: true, blocked: true });
+  })
+);
+
+router.delete(
+  '/users/:id/block',
+  auth(true),
+  wrap(async (req, res) => {
+    if (!UUID_RE.test(req.params.id)) throw httpError(404, 'User not found.');
+    await pool.query('DELETE FROM user_blocks WHERE blocker_id = $1 AND blocked_id = $2', [req.userId, req.params.id]);
+    res.json({ ok: true, blocked: false });
   })
 );
 

@@ -157,6 +157,7 @@ export function Terms() {
       <p>
         Every shared password and every player profile has a <strong>Report</strong> button. Use it for content that is illegal,
         harmful, spam, a private network, or otherwise breaks these terms. Each report is sent to our admin team for review.
+        You can also block a player from their profile page. Their posts are then hidden for you, and you can unblock them at any time.
       </p>
 
       <h2>Moderation</h2>

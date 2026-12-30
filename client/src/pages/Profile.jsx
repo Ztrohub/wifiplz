@@ -113,6 +113,25 @@ export default function Profile() {
   const { dialog } = useToast();
   const { logout } = useAuth();
   const [userReportOpen, setUserReportOpen] = useState(false);
+  const [blocking, setBlocking] = useState(false);
+
+  const toggleBlock = async () => {
+    setBlocking(true);
+    try {
+      const r = await api(`/users/${id}/block`, { method: other?.blocked ? 'DELETE' : 'POST' });
+      setOther((o) => (o ? { ...o, blocked: r.blocked } : o));
+      toast({
+        type: 'success',
+        title: r.blocked ? 'Player blocked' : 'Player unblocked',
+        message: r.blocked ? 'Their posts are hidden for you.' : 'Their posts are visible again.',
+        icon: r.blocked ? '🚫' : '✅',
+      });
+    } catch (e) {
+      toast({ type: 'error', title: 'Could not update', message: e.message });
+    } finally {
+      setBlocking(false);
+    }
+  };
   // The ad choices button only appears where Google requires it (EEA, UK, Switzerland).
   const [adChoicesNeeded, setAdChoicesNeeded] = useState(false);
   useEffect(() => {
@@ -267,6 +286,11 @@ export default function Profile() {
             )}
             {!isOwn && me && (
               <button className="btn ghost small" onClick={() => setUserReportOpen(true)}>🚩 Report user</button>
+            )}
+            {!isOwn && me && other && (
+              <button className="btn ghost small" onClick={toggleBlock} disabled={blocking}>
+                {other.blocked ? '✅ Unblock user' : '🚫 Block user'}
+              </button>
             )}
             {userReportOpen && (
               <ReportModal endpoint={`/users/${id}/report`} title="Report this player" reasons={USER_REPORT_REASONS} onClose={() => setUserReportOpen(false)} />

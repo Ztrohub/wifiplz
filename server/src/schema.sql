@@ -190,6 +190,14 @@ CREATE TABLE IF NOT EXISTS user_reports (
   UNIQUE (reported_user_id, user_id)
 );
 
+-- Players a user has blocked. Their posts are hidden from the blocker only.
+CREATE TABLE IF NOT EXISTS user_blocks (
+  blocker_id   UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  blocked_id   UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (blocker_id, blocked_id)
+);
+
 -- Read flags for the admin inbox (mark as read; actions mark items as read too).
 ALTER TABLE feedback ADD COLUMN IF NOT EXISTS read_at TIMESTAMPTZ;
 ALTER TABLE takedown_requests ADD COLUMN IF NOT EXISTS read_at TIMESTAMPTZ;
