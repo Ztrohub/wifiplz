@@ -1,4 +1,4 @@
-package com.wifiplz.app;
+package com.ztroidlabs.wifiplz;
 
 import androidx.activity.result.ActivityResult;
 import com.getcapacitor.JSObject;

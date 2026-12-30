@@ -1,4 +1,4 @@
-package com.wifiplz.app;
+package com.ztroidlabs.wifiplz;
 
 import android.os.Bundle;
 import android.webkit.WebView;
