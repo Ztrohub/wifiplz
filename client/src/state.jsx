@@ -38,6 +38,8 @@ function cacheMe(profile) {
 export function AuthProvider({ children }) {
   const [me, setMe] = useState(null);
   const [ready, setReady] = useState(false);
+  // Goes up on every logout. A request that started before a logout must not write the old account back.
+  const sessionRef = useRef(0);
 
   const applyProfile = useCallback((data) => {
     const { token, newAchievements, ...profile } = data;
@@ -56,15 +58,18 @@ export function AuthProvider({ children }) {
   // answer (no internet, server down) keeps the login and shows the last profile we saw.
   const bootstrap = useCallback(async () => {
     const token = getToken();
+    const session = sessionRef.current;
     try {
       if (token) {
         const profile = await api('/me');
+        if (session !== sessionRef.current) return;
         setMe(profile);
         cacheMe(profile);
       } else {
         await createGuest();
       }
     } catch (err) {
+      if (session !== sessionRef.current) return;
       if (err.status === 401 || err.status === 403) {
         clearToken();
         localStorage.removeItem(ME_KEY);
@@ -86,7 +91,9 @@ export function AuthProvider({ children }) {
   }, [bootstrap]);
 
   const refresh = useCallback(async () => {
+    const session = sessionRef.current;
     const profile = await api('/me');
+    if (session !== sessionRef.current) return profile;
     setMe(profile);
     return profile;
   }, []);
@@ -102,6 +109,7 @@ export function AuthProvider({ children }) {
   // Back to a fresh guest on this device. The account and its data stay on the server.
   const logout = useCallback(async () => {
     // Drop the login and the saved profile first, so the app never shows the old account while the rest runs.
+    sessionRef.current += 1;
     clearToken();
     localStorage.removeItem(ME_KEY);
     setMe(null);

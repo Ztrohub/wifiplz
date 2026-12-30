@@ -325,7 +325,7 @@ router.post(
     const deviceId = String(req.body?.deviceId || '');
     if (!DEVICE_RE.test(deviceId)) throw httpError(400, 'Invalid device id.');
 
-    let { rows } = await pool.query('SELECT id FROM users WHERE device_id = $1', [deviceId]);
+    let { rows } = await pool.query("SELECT id FROM users WHERE device_id = $1 AND auth_type = 'guest'", [deviceId]);
     let userId = rows[0]?.id;
     if (!userId) {
       const ins = await pool.query(
@@ -335,7 +335,7 @@ router.post(
       );
       userId = ins.rows[0]?.id;
       if (!userId) {
-        userId = (await pool.query('SELECT id FROM users WHERE device_id = $1', [deviceId])).rows[0].id;
+        userId = (await pool.query("SELECT id FROM users WHERE device_id = $1 AND auth_type = 'guest'", [deviceId])).rows[0].id;
       }
     }
     res.json({ token: issueToken(userId), ...(await buildProfile(userId)) });
@@ -428,7 +428,7 @@ router.post(
       if (guest) {
         // Upgrade the guest account in place: history stays, name becomes the Google name.
         await pool.query(
-          `UPDATE users SET auth_type = 'google', google_sub = $2, display_name = $3, avatar_url = $4 WHERE id = $1`,
+          `UPDATE users SET auth_type = 'google', google_sub = $2, display_name = $3, avatar_url = $4, device_id = NULL WHERE id = $1`,
           [guest.id, sub, displayName, picture || null]
         );
         userId = guest.id;

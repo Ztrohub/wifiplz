@@ -224,3 +224,6 @@ CREATE TABLE IF NOT EXISTS app_settings (
 );
 INSERT INTO app_settings (key, value) VALUES ('ads', '{"native": false, "interstitial": true}')
   ON CONFLICT (key) DO NOTHING;
+
+-- A Google account never keeps a device id: the device belongs to the guest it started as. Older rows are cleared here.
+UPDATE users SET device_id = NULL WHERE auth_type = 'google' AND device_id IS NOT NULL;
