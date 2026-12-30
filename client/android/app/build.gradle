@@ -1,10 +1,21 @@
 apply plugin: 'com.android.application'
 
+// Per-build settings come from the client env files. Development uses client/.env.apk (the default).
+// Production: add -PapkProd=true to the Gradle command, which reads client/.env.apkprod instead.
+def apkEnvFile = file("${projectDir}/../../" + (project.hasProperty('apkProd') ? '.env.apkprod' : '.env.apk'))
+def apkEnv = new Properties()
+if (apkEnvFile.exists()) {
+    apkEnv.load(new FileInputStream(apkEnvFile))
+}
+// An empty value falls back to Google's test App ID, because the AdMob SDK needs a valid App ID to start.
+def admobAppId = apkEnv.getProperty('VITE_ADMOB_APP_ID', '').trim() ?: 'ca-app-pub-3940256099942544~3347511713'
+
 android {
     namespace = "com.ztroidlabs.wifiplz"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
         applicationId "com.ztroidlabs.wifiplz"
+        manifestPlaceholders = [admobAppId: admobAppId]
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1

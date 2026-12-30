@@ -11,9 +11,13 @@ import { api } from './api.js';
 const SHOW_TIMEOUT_MS = 15000;
 const TERMS_KEY = 'wifiplz.termsVersion';
 
-// Google's public test IDs. Before a release, replace them with the real AdMob IDs and set the test flags to false.
+// Ad IDs and test mode come from the build's env file: client/.env.apk (development) or client/.env.apkprod (production).
+// VITE_ADMOB_TESTING=false turns test mode off. Without a configured ID, development uses Google's public test ID,
+// and production shows no interstitial at all (no ID means no ad, never a test ad in production).
+export const ADS_TESTING = import.meta.env.VITE_ADMOB_TESTING !== 'false';
 export const ADMOB_TEST_INTERSTITIAL_ID = 'ca-app-pub-3940256099942544/1033173712';
-export const INTERSTITIAL_AD_ID = ADMOB_TEST_INTERSTITIAL_ID;
+export const INTERSTITIAL_AD_ID =
+  import.meta.env.VITE_ADMOB_INTERSTITIAL_ID || (ADS_TESTING ? ADMOB_TEST_INTERSTITIAL_ID : '');
 
 export const adsEnabled = () => Capacitor.isNativePlatform();
 
@@ -65,8 +69,7 @@ export function acceptTerms() {
 
 let initPromise = null;
 function initAds() {
-  // Before a release, set initializeForTesting to false.
-  if (!initPromise) initPromise = AdMob.initialize({ initializeForTesting: true });
+  if (!initPromise) initPromise = AdMob.initialize({ initializeForTesting: ADS_TESTING });
   return initPromise;
 }
 
@@ -130,8 +133,9 @@ export function preloadInterstitial() {
     loading = (async () => {
       try {
         if (!(await loadAdConfig()).interstitial) return;
+        if (!INTERSTITIAL_AD_ID) return;
         if (!(await gatherConsent())) return;
-        await AdMob.prepareInterstitial({ adId: INTERSTITIAL_AD_ID, isTesting: true });
+        await AdMob.prepareInterstitial({ adId: INTERSTITIAL_AD_ID, isTesting: ADS_TESTING });
         loadedAt = Date.now();
       } catch {
         loadedAt = 0;

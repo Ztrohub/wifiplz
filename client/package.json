@@ -8,6 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "build:apk": "vite build --mode apk --outDir dist-native --emptyOutDir && cap sync android",
+    "build:apk:prod": "vite build --mode apkprod --outDir dist-native --emptyOutDir && cap sync android",
     "test": "node --test"
   },
   "dependencies": {

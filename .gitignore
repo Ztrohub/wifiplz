@@ -8,6 +8,8 @@ dist-native/
 .env.*
 !.env.example
 !.env.production.example
+!client/.env.apkprod.example
+!client/.env.apk.example
 server/.env
 client/.env.apk
 client/android/local.properties
