@@ -1,0 +1,47 @@
+# WifiPlz server only: the API + Caddy for HTTPS and the public pages
+# (homepage, Privacy Policy, Delete account page). No web app: players use the Android app.
+# The PostgreSQL database is NOT in this file. It must already run on this machine, and DATABASE_URL in .env.prod points to it.
+#
+# Setup: copy .env.production.example to .env.prod, fill it in, then run:
+#   docker compose --env-file .env.prod -f docker-compose.server.yml up -d --build
+# Logs:   docker compose --env-file .env.prod -f docker-compose.server.yml logs -f api
+# Stop:   docker compose --env-file .env.prod -f docker-compose.server.yml down
+name: wifiplz-server
+
+services:
+  api:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file: .env.prod
+    environment:
+      NODE_ENV: production
+      PORT: "4000"
+    extra_hosts:
+      # Lets DATABASE_URL use host.docker.internal to reach a database on this machine.
+      - "host.docker.internal:host-gateway"
+    expose:
+      - "4000"
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:?Set APP_DOMAIN in .env.prod}
+      SITE_DOMAIN: ${SITE_DOMAIN:?Set SITE_DOMAIN in .env.prod}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./website:/srv/website:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - api
+
+volumes:
+  caddy-data:
+  caddy-config:

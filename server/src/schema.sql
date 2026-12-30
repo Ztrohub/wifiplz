@@ -56,8 +56,6 @@ CREATE UNIQUE INDEX IF NOT EXISTS posts_dedupe_idx ON posts (dedupe_key) WHERE d
 
 -- Optional login username for networks that need one. Encrypted like the password. NULL means no username.
 ALTER TABLE posts ADD COLUMN IF NOT EXISTS username_enc TEXT;
--- Same username, saved on the report when its post is deleted (so the admin still sees it).
-ALTER TABLE post_reports ADD COLUMN IF NOT EXISTS snap_username_enc TEXT;
 
 -- Bookmarks: private to the user who saved them.
 CREATE TABLE IF NOT EXISTS bookmarks (
@@ -176,6 +174,8 @@ CREATE TABLE IF NOT EXISTS post_reports (
   UNIQUE (post_id, user_id)
 );
 CREATE INDEX IF NOT EXISTS post_reports_status_idx ON post_reports (status, created_at);
+-- Same username, saved on the report when its post is deleted (so the admin still sees it).
+ALTER TABLE post_reports ADD COLUMN IF NOT EXISTS snap_username_enc TEXT;
 
 -- Reports on user accounts (reviewed in the Admin panel).
 CREATE TABLE IF NOT EXISTS user_reports (

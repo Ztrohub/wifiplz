@@ -1,0 +1,67 @@
+# WifiPlz production stack for a server (for example Oracle Cloud).
+# Services: PostgreSQL, the API + web app (one container), and Caddy (HTTPS for both domains and the promo website).
+#
+# Setup: copy .env.production.example to .env.prod and fill it in, then run:
+#   docker compose --env-file .env.prod -f docker-compose.prod.yml up -d --build
+# Logs:   docker compose --env-file .env.prod -f docker-compose.prod.yml logs -f api
+# Stop:   docker compose --env-file .env.prod -f docker-compose.prod.yml down        (data is kept)
+# The database is not published on any port. Only Caddy listens on 80 and 443.
+name: wifiplz-prod
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: wifiplz
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.prod}
+      POSTGRES_DB: wifiplz
+    volumes:
+      - wifiplz-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wifiplz -d wifiplz"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        VITE_GOOGLE_CLIENT_ID: ${VITE_GOOGLE_CLIENT_ID:-}
+    restart: unless-stopped
+    env_file: .env.prod
+    environment:
+      NODE_ENV: production
+      PORT: "4000"
+      DATABASE_URL: postgres://wifiplz:${POSTGRES_PASSWORD}@db:5432/wifiplz
+      PGSSL: "false"
+    expose:
+      - "4000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:?Set APP_DOMAIN in .env.prod}
+      SITE_DOMAIN: ${SITE_DOMAIN:?Set SITE_DOMAIN in .env.prod}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./website:/srv/website:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - api
+
+volumes:
+  wifiplz-pgdata:
+  caddy-data:
+  caddy-config:
