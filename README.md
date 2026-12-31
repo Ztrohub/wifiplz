@@ -8,10 +8,11 @@ Share and find public Wi-Fi passwords at cafes, libraries, parks and more. Inspi
 
 - Guest mode on first visit: a random player name is generated and saved on the device.
 - Google sign-in: keeps your posts, votes and achievements, and lets you change your name. Guest history is moved to the Google account when you sign in.
-- Browse popular hotspots, search by location, copy passwords, show a QR code (`WIFI:T:WPA;S:…;P:…;;`).
-- Share a password: location (with "Did you mean …?" suggestions), address, SSID, password.
-- Thumbs up / down, one vote per device per password.
-- "Best rated" sorting uses a time-decayed Wilson score (see below). "Latest" sorts by date.
+- Browse popular hotspots, search by location, copy passwords, show a QR code (`WIFI:T:WPA;S:…;P:…;;`, or `T:nopass` for networks without a password).
+- Share a password: location (with "Did you mean …?" suggestions), address, how people connect (password, no password, login page, or username and password), SSID and password.
+- Thumbs up / down, one vote per account and per device for each password. Changing the network details of a post removes the votes of others.
+- Light and dark theme (Settings, "System" by default).
+- "Best rated" sorting uses a time-decayed Wilson score (see below). "Most saved" and "Latest" are the other two orders.
 - Profiles with level, EXP bar and achievements (First Share, Good Neighbor, First Verdict, Popular Post, Five-Star Password, Trusted Source, …).
 
 ## Ranking algorithm
@@ -79,8 +80,32 @@ npm run build        # outputs client/dist
 
 Serve `client/dist` with any static host, or with the API behind the same domain (then set `VITE_API_URL` to the full API URL when building).
 
+## Tests
+
+```powershell
+cd client
+npm test
+```
+
+The API tests need an empty PostgreSQL database whose name contains "test". They delete all players and locations in it.
+
+```powershell
+docker run -d --name wifiplz-test-db -e POSTGRES_USER=test -e POSTGRES_PASSWORD=test -e POSTGRES_DB=wifiplz_test -p 127.0.0.1:55432:5432 postgres:16-alpine
+cd server
+$env:TEST_DATABASE_URL = "postgres://test:test@127.0.0.1:55432/wifiplz_test"
+npm test
+```
+
+Without `TEST_DATABASE_URL` only the tests that need no database run. GitHub runs everything on each push to `main` and each pull request (`.github/workflows/test.yml`).
+
+## Where things are
+
+- `server/src/routes/`: one file per part of the API. `server/src/services/`: posts, locations and profiles, shared by the routes.
+- `client/src/pages/`: one file per page. `client/src/icons.jsx`: the icon set. `client/src/styles.css`: colors for both themes at the top.
+- `website/`: the static landing page.
+
 ## Security notes
 
 - Wi-Fi passwords must be readable to show and copy them, so they are stored encrypted with AES-256-GCM (key derived from `APP_SECRET`), not hashed.
-- Votes are limited per device through a device id stored in both `localStorage` and a cookie. Clearing only one of them does not reset it. Clearing both, or using another browser, does give a new device. An IP-based limit was not added, because many people in one café share an IP.
+- Votes are limited per account and per device. The device id is stored in both `localStorage` and a cookie. Clearing only one of them does not reset it. Clearing both, or using another browser, does give a new device. An IP-based limit was not added, because many people in one café share an IP.
 - Login tokens are JWTs signed with `JWT_SECRET`.

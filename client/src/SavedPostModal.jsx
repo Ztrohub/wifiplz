@@ -1,74 +1,44 @@
 import { useEffect, useState } from 'react';
-import { QRCodeSVG } from 'qrcode.react';
 import { api } from './api.js';
-import { Modal, copyText, wifiString } from './components.jsx';
+import { Modal } from './components.jsx';
+import { Icon } from './icons.jsx';
+import { NetworkSecret } from './PostCard.jsx';
 import { useToast } from './state.jsx';
 
-// Popup opened from a bookmark tile on Home: location, SID, password, copy, QR and bookmark toggle.
+// Popup opened from a saved tile on Home: network, password, QR code and a button to stop saving it.
 export default function SavedPostModal({ post, onClose }) {
   const { toast } = useToast();
   const [saved, setSaved] = useState(true);
-  const [showQr, setShowQr] = useState(false);
 
   useEffect(() => {
     setSaved(true);
-    setShowQr(false);
   }, [post]);
 
   if (!post) return null;
-
-  const handleCopy = async () => {
-    const ok = await copyText(post.password);
-    toast(
-      ok
-        ? { type: 'success', title: 'Copied', message: 'Password is on your clipboard.', icon: '📋' }
-        : { type: 'error', title: 'Copy failed', message: 'Select the text and copy it manually.' }
-    );
-  };
 
   const toggle = async () => {
     const next = !saved;
     setSaved(next);
     try {
       await api(`/posts/${post.id}/bookmark`, { method: next ? 'POST' : 'DELETE' });
-      toast({ type: 'success', title: next ? 'Bookmarked' : 'Removed from bookmarks', icon: next ? '🔖' : '🗑️', duration: 2000 });
+      toast({ type: 'success', title: next ? 'Saved' : 'Removed from Saved', icon: 'bookmark', duration: 2000 });
     } catch (err) {
       setSaved(!next);
-      toast({ type: 'error', title: 'Bookmark not saved', message: err.message });
+      toast({ type: 'error', title: 'Could not save', message: err.message });
     }
   };
 
   return (
     <Modal open onClose={onClose} title={post.location.name}>
       <div className="saved-detail">
-        <div className="detail-row">
-          <span className="detail-label">SID</span>
-          <strong>{post.ssid}</strong>
+        <div>
+          <span className="field-label">Network</span>
+          <strong className="saved-ssid">{post.ssid}</strong>
         </div>
-        {post.usesUsername && (
-          <div className="detail-row">
-            <span className="detail-label">Username</span>
-            <code className="pw big">{post.username}</code>
-          </div>
-        )}
-        <div className="detail-row">
-          <span className="detail-label">Password</span>
-          <code className="pw big">{post.password}</code>
-        </div>
-        <div className="detail-actions">
-          <button className="btn primary" onClick={handleCopy}>📋 Copy password</button>
-          <button className="btn ghost" onClick={() => setShowQr((v) => !v)}>
-            🔳 {showQr ? 'Hide QR code' : 'Show QR code'}
-          </button>
-          <button className={`btn ghost bookmark-btn ${saved ? 'on' : ''}`} onClick={toggle}>
-            {saved ? '🔖 Bookmarked' : '🏷️ Bookmark'}
-          </button>
-        </div>
-        {showQr && (
-          <div className="qr-box pop-in">
-            <QRCodeSVG value={wifiString(post.ssid, post.password)} size={200} level="M" bgColor="#ffffff" fgColor="#1f2a2e" />
-          </div>
-        )}
+        <NetworkSecret post={post} />
+        <button type="button" className="btn ghost" aria-pressed={saved} onClick={toggle}>
+          <Icon name="bookmark" filled={saved} /> {saved ? 'Saved' : 'Save again'}
+        </button>
       </div>
     </Modal>
   );

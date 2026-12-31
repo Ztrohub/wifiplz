@@ -1,7 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { api, clearToken, getDeviceId, getToken, setToken } from './api.js';
 import { nativeGoogleSignOut } from './nativeGoogle.js';
+import { Icon } from './icons.jsx';
 import Portal from './Portal.jsx';
+import { useDialog } from './useDialog.js';
 
 /* ============================ AUTH ============================ */
 const AuthContext = createContext(null);
@@ -38,6 +40,7 @@ function cacheMe(profile) {
 export function AuthProvider({ children }) {
   const [me, setMe] = useState(null);
   const [ready, setReady] = useState(false);
+  const [error, setError] = useState(null); // why there is no account, when the first request failed
   // Goes up on every logout. A request that started before a logout must not write the old account back.
   const sessionRef = useRef(0);
 
@@ -59,6 +62,7 @@ export function AuthProvider({ children }) {
   const bootstrap = useCallback(async () => {
     const token = getToken();
     const session = sessionRef.current;
+    setError(null);
     try {
       if (token) {
         const profile = await api('/me');
@@ -73,10 +77,11 @@ export function AuthProvider({ children }) {
       if (err.status === 401 || err.status === 403) {
         clearToken();
         localStorage.removeItem(ME_KEY);
-        await createGuest().catch(() => {});
-      } else if (token) {
-        const saved = cachedMe();
+        await createGuest().catch(setError);
+      } else {
+        const saved = token && cachedMe();
         if (saved) setMe(saved);
+        else setError(err);
       }
     } finally {
       setReady(true);
@@ -125,7 +130,7 @@ export function AuthProvider({ children }) {
   }, [createGuest]);
 
   return (
-    <AuthContext.Provider value={{ me, ready, refresh, loginWithGoogle, logout }}>{children}</AuthContext.Provider>
+    <AuthContext.Provider value={{ me, ready, retry: bootstrap, error, refresh, loginWithGoogle, logout }}>{children}</AuthContext.Provider>
   );
 }
 
@@ -159,7 +164,7 @@ export function ToastProvider({ children }) {
     (achievements = []) => {
       achievements.forEach((a, i) => {
         setTimeout(() => {
-          toast({ type: 'achievement', title: `Achievement unlocked: ${a.name}`, message: `${a.desc} · +${a.exp} EXP`, icon: a.icon, duration: 5000 });
+          toast({ type: 'achievement', title: `Achievement unlocked: ${a.name}`, message: `${a.desc} · +${a.exp} EXP`, icon: a.code, duration: 5000 });
         }, i * 700);
       });
       if (achievements.length) burst();
@@ -173,7 +178,7 @@ export function ToastProvider({ children }) {
       <div className="toast-stack" aria-live="polite">
         {toasts.map((t) => (
           <div key={t.id} className={`toast toast-${t.type}`} onClick={() => dismiss(t.id)}>
-            <span className="toast-icon">{t.icon || (t.type === 'error' ? '⚠️' : t.type === 'success' ? '✅' : 'ℹ️')}</span>
+            <span className="toast-icon"><Icon name={t.icon || { error: 'alert', success: 'success' }[t.type] || 'info'} size={20} /></span>
             <div>
               <strong>{t.title}</strong>
               {t.message && <p>{t.message}</p>}
@@ -181,42 +186,33 @@ export function ToastProvider({ children }) {
           </div>
         ))}
       </div>
-      {dialog && (
-        <Portal>
-        <div className="overlay" onClick={() => setDialog(null)}>
-          <div className="dialog pop-in" onClick={(e) => e.stopPropagation()}>
-            <div className="dialog-icon bounce">{dialog.icon || '🎮'}</div>
-            <h2>{dialog.title}</h2>
-            {dialog.message && <p>{dialog.message}</p>}
-            <div className="dialog-actions">
-              {dialog.secondary && (
-                <button
-                  className="btn ghost"
-                  onClick={() => {
-                    const cb = dialog.onSecondary;
-                    setDialog(null);
-                    if (cb) cb();
-                  }}
-                >
-                  {dialog.secondary}
-                </button>
-              )}
-              <button
-                className="btn primary"
-                onClick={() => {
-                  const cb = dialog.onConfirm;
-                  setDialog(null);
-                  if (cb) cb();
-                }}
-              >
-                {dialog.confirm || 'Let’s go!'}
-              </button>
-            </div>
+      <DialogLayer dialog={dialog} close={() => setDialog(null)} />
+    </ToastContext.Provider>
+  );
+}
+
+// The one question or message box of the app. Opened with dialog({ icon, title, message, confirm, secondary, ... }).
+function DialogLayer({ dialog, close }) {
+  const ref = useDialog(!!dialog, close);
+  if (!dialog) return null;
+  const answer = (callback) => {
+    close();
+    callback?.();
+  };
+  return (
+    <Portal>
+      <div className="overlay" onClick={close}>
+        <div ref={ref} tabIndex={-1} role="alertdialog" aria-modal="true" aria-label={dialog.title} className="dialog pop-in" onClick={(e) => e.stopPropagation()}>
+          <span className="empty-icon"><Icon name={dialog.icon || 'game'} size={30} /></span>
+          <h2>{dialog.title}</h2>
+          {dialog.message && <p>{dialog.message}</p>}
+          <div className="dialog-actions">
+            {dialog.secondary && <button type="button" className="btn ghost" onClick={() => answer(dialog.onSecondary)}>{dialog.secondary}</button>}
+            <button type="button" className="btn primary" onClick={() => answer(dialog.onConfirm)}>{dialog.confirm || 'OK'}</button>
           </div>
         </div>
-        </Portal>
-      )}
-    </ToastContext.Provider>
+      </div>
+    </Portal>
   );
 }
 

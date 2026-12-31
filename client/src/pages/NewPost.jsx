@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api, TURNSTILE_SITE_KEY } from '../api.js';
 import { useAuth, useToast } from '../state.jsx';
+import NetworkFields from '../NetworkFields.jsx';
+import { networkBody, networkErrors } from '../wifi.js';
 import RegionPicker, { regionText } from '../RegionPicker.jsx';
 
 const idsOf = (r) => ({ countryId: r?.countryId || null, stateId: r?.stateId || null, cityId: r?.cityId || null });
@@ -28,12 +30,7 @@ export default function NewPost() {
   // Region: a new location defaults to the sharer's region. An existing location shows its own region.
   const [region, setRegion] = useState(() => idsOf(me?.user.region));
   const [locationRegionLabel, setLocationRegionLabel] = useState('');
-  const [savedRegion, setSavedRegion] = useState(null); // region the location has now (to detect corrections)
-  const [ssid, setSsid] = useState('');
-  const [password, setPassword] = useState('');
-  // Optional login username. Off by default; when on, the username field is required.
-  const [usesUsername, setUsesUsername] = useState(false);
-  const [username, setUsername] = useState('');
+  const [network, setNetwork] = useState({ ssid: '', security: 'wpa', password: '', usesUsername: false, username: '' });
   const [matches, setMatches] = useState([]);
   const [similar, setSimilar] = useState([]);
   const [focused, setFocused] = useState(false);
@@ -78,10 +75,14 @@ export default function NewPost() {
       setMatches([]);
       return;
     }
+    let live = true;
     const t = setTimeout(() => {
-      api(`/locations/search?q=${encodeURIComponent(q)}${regionQuery(region)}`).then((d) => setMatches(d.locations)).catch(() => {});
+      api(`/locations/search?q=${encodeURIComponent(q)}${regionQuery(region)}`).then((d) => live && setMatches(d.locations)).catch(() => {});
     }, 250);
-    return () => clearTimeout(t);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
   }, [locationName, locationId, region]);
 
   // "Did you mean ...?" for a new (not selected) location name
@@ -91,10 +92,14 @@ export default function NewPost() {
       setSimilar([]);
       return;
     }
+    let live = true;
     const t = setTimeout(() => {
-      api(`/locations/similar?name=${encodeURIComponent(q)}${regionQuery(region)}`).then((d) => setSimilar(d.locations)).catch(() => {});
+      api(`/locations/similar?name=${encodeURIComponent(q)}${regionQuery(region)}`).then((d) => live && setSimilar(d.locations)).catch(() => {});
     }, 350);
-    return () => clearTimeout(t);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
   }, [locationName, locationId, region]);
 
   // Load an existing location's address and region (used when opened from a location page or picked from the list)
@@ -103,7 +108,6 @@ export default function NewPost() {
       .then((d) => {
         setAddress(d.location.address || '');
         setLocationName(d.location.name);
-        setSavedRegion(idsOf(d.location.region));
         setRegion(idsOf(d.location.region));
         setLocationRegionLabel(regionText(d.location.region));
       })
@@ -132,16 +136,15 @@ export default function NewPost() {
     setErrors(nextErrors);
     setShake(true);
     setTimeout(() => setShake(false), 500);
-    toast({ type: 'error', title: 'Almost there!', message, icon: '🧩' });
+    toast({ type: 'error', title: 'Something is missing', message });
   };
 
   const submit = async (e) => {
     e.preventDefault();
     const next = {};
     if (locationName.trim().length < 2) next.location = 'Pick or type a location name.';
-    if (!ssid.trim()) next.ssid = 'SSID (network name) is required.';
-    if (!password) next.password = 'Password is required.';
-    if (usesUsername && !username.trim()) next.username = 'Username is required when this Wi-Fi uses one.';
+    if (!locationId && !region.countryId) next.region = 'Choose at least a country.';
+    Object.assign(next, networkErrors(network));
     if (Object.keys(next).length) return failValidation(next, 'Fill in the highlighted fields.');
 
     if (TURNSTILE_SITE_KEY && !turnstileToken) {
@@ -157,21 +160,18 @@ export default function NewPost() {
           locationId,
           locationName: locationName.trim(),
           address: address.trim(),
-          ssid: ssid.trim(),
-          password,
-          usesUsername,
-          username: usesUsername ? username.trim() : '',
+          ...networkBody(network),
           region: region.countryId ? region : null,
           turnstileToken,
         },
       });
-      toast({ type: 'success', title: 'Password shared!', message: `+10 EXP for posting. Thanks for sharing at ${res.locationName}.`, icon: '🎉' });
+      toast({ type: 'success', title: 'Wi-Fi shared', message: `+10 EXP. Thanks for sharing at ${res.locationName}.`, icon: 'party' });
       burst();
       celebrate(res.newAchievements);
       refresh().catch(() => {});
       setTimeout(() => navigate(`/location/${res.locationId}`), 900);
     } catch (err) {
-      toast({ type: 'error', title: 'Could not post', message: err.message, icon: '⚠️' });
+      toast({ type: 'error', title: 'Could not post', message: err.message });
       // The check token can only be used once: clear it and reset the widget so the person completes it again.
       setTurnstileToken('');
       if (window.turnstile && turnstileRef.current) {
@@ -184,17 +184,18 @@ export default function NewPost() {
 
   return (
     <div className="page newpost">
-      <h1 className="page-title">Share a Wi-Fi password</h1>
-      <p className="muted">Help people get online. Every post earns EXP and can unlock achievements.</p>
+      <h1 className="page-title">Share a Wi-Fi</h1>
+      <p className="muted">Only share networks that are open to the public, or that you may share.</p>
 
       <form ref={formRef} className={`card form ${shake ? 'shake' : ''}`} onSubmit={submit} noValidate>
         <div className="field">
           <span>Region {!locationId && <em className="muted">(defaults to your region)</em>}</span>
           {locationId && !editingAddress && locationRegionLabel ? (
-            <p className="small region-line">📍 {locationRegionLabel}</p>
+            <p className="small region-line">{locationRegionLabel}</p>
           ) : (
-            <RegionPicker value={region} onChange={setRegion} />
+            <RegionPicker value={region} onChange={(r) => { setRegion(r); setErrors((x) => ({ ...x, region: undefined })); }} />
           )}
+          {errors.region && <small className="error">{errors.region}</small>}
           {locationId && !editingAddress && !locationRegionLabel && (
             <small className="muted">This location has no region yet. Choose one; it is saved with your post.</small>
           )}
@@ -210,7 +211,6 @@ export default function NewPost() {
                 setLocationName(e.target.value);
                 setLocationId(null);
                 setEditingAddress(false);
-                setSavedRegion(null);
                 setLocationRegionLabel('');
                 setRegion(idsOf(me?.user.region));
                 setErrors((x) => ({ ...x, location: undefined }));
@@ -220,13 +220,13 @@ export default function NewPost() {
               className={errors.location ? 'invalid' : ''}
               autoComplete="off"
             />
-            {locationId && <span className="chip ok pop-in">✓ Existing location</span>}
-            {!locationId && locationName.trim().length >= 2 && <span className="chip new pop-in">+ New location</span>}
+            {locationId && <span className="chip ok pop-in">Existing location</span>}
+            {!locationId && locationName.trim().length >= 2 && <span className="chip new pop-in">New location</span>}
             {focused && matches.length > 0 && !locationId && (
               <div className="dropdown pop-in">
                 {matches.map((m) => (
                   <button type="button" key={m.id} onMouseDown={() => pickLocation(m)}>
-                    {m.name} <small className="muted">{m.posts} posts</small>
+                    {m.name} <small className="muted">{[m.city, `${m.posts} password${m.posts === 1 ? '' : 's'}`].filter(Boolean).join(' · ')}</small>
                   </button>
                 ))}
               </div>
@@ -238,7 +238,7 @@ export default function NewPost() {
               <span>Did you mean </span>
               {similar.map((s, i) => (
                 <span key={s.id}>
-                  <button type="button" className="link-btn" onClick={() => pickLocation(s)}>{s.name}</button>
+                  <button type="button" className="link-btn" onClick={() => pickLocation(s)}>{s.name}{s.city ? ` (${s.city})` : ''}</button>
                   {i < similar.length - 1 ? ', ' : ''}
                 </span>
               ))}
@@ -272,78 +272,19 @@ export default function NewPost() {
           )}
         </div>
 
-        <label className="field">
-          <span>SSID (network name)</span>
-          <input
-            value={ssid}
-            onChange={(e) => {
-              setSsid(e.target.value);
-              setErrors((x) => ({ ...x, ssid: undefined }));
-            }}
-            placeholder="e.g. Eiffel_Guest"
-            maxLength={32}
-            className={errors.ssid ? 'invalid' : ''}
-          />
-          {errors.ssid && <small className="error">{errors.ssid}</small>}
-        </label>
-
-        <label className="field">
-          <span>Wi-Fi password</span>
-          <div className="input-wrap">
-            <input
-              type="text"
-              value={password}
-              onChange={(e) => {
-                setPassword(e.target.value);
-                setErrors((x) => ({ ...x, password: undefined }));
-              }}
-              placeholder="Password"
-              maxLength={128}
-              autoComplete="off"
-              className={errors.password ? 'invalid' : ''}
-            />
-          </div>
-          {errors.password && <small className="error">{errors.password}</small>}
-        </label>
-
-        <label className="switch-row">
-          <input
-            type="checkbox"
-            role="switch"
-            checked={usesUsername}
-            onChange={(e) => {
-              setUsesUsername(e.target.checked);
-              if (!e.target.checked) setErrors((x) => ({ ...x, username: undefined }));
-            }}
-          />
-          <span>
-            <strong>This Wi-Fi uses a username to log in</strong>
-            <small className="muted">Turn on if people need a username as well as the password.</small>
-          </span>
-        </label>
-
-        {usesUsername && (
-          <label className="field">
-            <span>Username</span>
-            <input
-              value={username}
-              onChange={(e) => {
-                setUsername(e.target.value);
-                setErrors((x) => ({ ...x, username: undefined }));
-              }}
-              placeholder="Wi-Fi username"
-              maxLength={64}
-              autoComplete="off"
-              className={errors.username ? 'invalid' : ''}
-            />
-            {errors.username && <small className="error">{errors.username}</small>}
-          </label>
-        )}
+        <NetworkFields
+          value={network}
+          errors={errors}
+          onChange={(patch) => {
+            setNetwork((n) => ({ ...n, ...patch }));
+            setErrors((x) => ({ ...x, ssid: undefined, password: undefined, username: undefined }));
+          }}
+        />
 
         {TURNSTILE_SITE_KEY && <div ref={turnstileRef} className="turnstile-box" />}
         {TURNSTILE_SITE_KEY && !turnstileToken && <p className="small muted">Finish the security check above to enable sharing.</p>}
         <button className="btn primary big full" type="submit" disabled={submitting || (!!TURNSTILE_SITE_KEY && !turnstileToken)}>
-          {submitting ? 'Posting…' : '🚀 Share password'}
+          {submitting ? 'Posting…' : 'Share Wi-Fi'}
         </button>
       </form>
     </div>

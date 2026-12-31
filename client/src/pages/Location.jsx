@@ -1,13 +1,18 @@
-import { Fragment, useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation as useRouteLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../api.js';
-import { LoadingScreen, PostCard } from '../components.jsx';
+import { addPage, ConnectionNotice, EmptyCard, LoadingScreen, PAGE_SIZE, ShowMore } from '../components.jsx';
+import { Icon } from '../icons.jsx';
+import Menu from '../Menu.jsx';
+import PostCard from '../PostCard.jsx';
 import AddressModal from '../AddressModal.jsx';
 import TakedownModal from '../TakedownModal.jsx';
 import LocationLabels from '../LocationLabels.jsx';
 import { regionText } from '../RegionPicker.jsx';
 import { useAuth, useToast } from '../state.jsx';
 import { startAdFlow } from '../ads.js';
+
+const SORTS = [['rating', 'Best rated'], ['bookmarks', 'Most saved'], ['latest', 'Latest']];
 
 export default function Location() {
   const { id } = useParams();
@@ -17,7 +22,7 @@ export default function Location() {
   const sortParam = searchParams.get('sort');
   const sort = sortParam === 'latest' || sortParam === 'bookmarks' ? sortParam : 'rating';
   const [data, setData] = useState(null);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(null);
   const [loading, setLoading] = useState(true);
   const [addressOpen, setAddressOpen] = useState(false);
   const [takedownOpen, setTakedownOpen] = useState(false);
@@ -26,7 +31,7 @@ export default function Location() {
 
   const takeDownNow = () =>
     dialog({
-      icon: '🚫',
+      icon: 'ban',
       title: 'Take this location down?',
       message: 'All passwords here will be hidden and no new ones can be added. As admin, this applies right away.',
       confirm: 'Take down',
@@ -34,7 +39,7 @@ export default function Location() {
       onConfirm: async () => {
         try {
           await api(`/locations/${id}/takedown`, { method: 'POST', body: {} });
-          toast({ type: 'success', title: 'Location taken down', message: '', icon: '🚫' });
+          toast({ type: 'success', title: 'Location taken down', icon: 'ban' });
           load();
         } catch (err) {
           toast({ type: 'error', title: 'Could not take down', message: err.message });
@@ -43,16 +48,21 @@ export default function Location() {
     });
 
   // Loads the location. When the page was opened by a link with an ad, the loading screen stays until the ad flow ends too.
-  const load = (adFlow = null) =>
-    Promise.all([
-      api(`/locations/${id}?sort=${sort}`)
+  // Only the newest request counts: a slow answer for another sort order is ignored.
+  const requestRef = useRef(0);
+  const pageUrl = (offset) => `/locations/${id}?sort=${sort}&limit=${PAGE_SIZE}&offset=${offset}`;
+  const load = (adFlow = null) => {
+    const request = ++requestRef.current;
+    setError(null);
+    return Promise.all([
+      api(pageUrl(0))
         .then((d) => {
-          setData(d);
-          setError('');
+          if (request === requestRef.current) setData(d);
         })
-        .catch((e) => setError(e.message)),
+        .catch((e) => request === requestRef.current && setError(e)),
       adFlow,
-    ]).finally(() => setLoading(false));
+    ]).finally(() => request === requestRef.current && setLoading(false));
+  };
 
   useEffect(() => {
     setLoading(true);
@@ -61,6 +71,7 @@ export default function Location() {
   }, [id, sort]);
 
   const location = data?.location;
+  const shareUrl = location ? `/share?location=${location.id}&name=${encodeURIComponent(location.name)}` : '/share';
 
   // Keep the shown address in sync with the suggestion list
   const onAddressesChange = (addresses) => {
@@ -70,100 +81,92 @@ export default function Location() {
   return (
     <div className="page location">
       {routeLocation.state?.back ? (
-        <button type="button" className="back link" onClick={() => navigate(-1)}>← Back to admin</button>
+        <button type="button" className="back" onClick={() => navigate(-1)}><Icon name="back" size={16} /> Back to admin</button>
       ) : (
-        <Link to="/" className="back link">← Back to hotspots</Link>
+        <Link to="/" className="back"><Icon name="back" size={16} /> Hotspots</Link>
       )}
 
-      {loading && !data && !error && <LoadingScreen label="Opening this location…" />}
+      {loading && !location && <LoadingScreen label="Opening this location…" />}
 
-      {error && (
-        <div className="card empty">
-          <div className="big-emoji">🫥</div>
-          <h3>{error}</h3>
-          <Link className="btn primary" to="/">Go home</Link>
-        </div>
-      )}
+      {!loading && error && (error.status === 404 ? (
+        <EmptyCard icon="pin" title="Location not found" action={<Link className="btn primary" to="/">Back to home</Link>}>It may have been removed.</EmptyCard>
+      ) : (
+        <ConnectionNotice error={error} compact={!!location} onRetry={() => { setLoading(true); load(); }} />
+      ))}
 
       {location && (
         <>
           <section className="card location-head">
-            <div className="location-title">
+            <div className="row-between top">
               <h1>{location.name}</h1>
-              {!location.takenDown && <LocationLabels labels={location.labels} />}
-              {!location.takenDown && <p className="muted small location-region address-text"><span className="address-pin" aria-hidden="true">📍</span><span>{regionText(location.region) || 'Region not set yet'}</span></p>}
-              {location.takenDown ? (
-                <div className="takedown-banner">
-                  <strong>🚫 This location has been taken down at the owner's request.</strong>
-                  <span>Its passwords are hidden, and no new passwords can be added here.</span>
-                </div>
-              ) : (
-                <>
-                  <p className="address-line">
-                    <span className="address-text"><span className="address-pin" aria-hidden="true">📍</span><span>{location.address || 'No address yet'}</span></span>
-                    <button type="button" className="btn ghost small" onClick={() => setAddressOpen(true)}>
-                      {location.address ? 'Correct address' : 'Add address'}
-                    </button>
-                  </p>
-                  <p className="small muted">{data.posts.length} password{data.posts.length === 1 ? '' : 's'} shared</p>
-                  {data.takedownRequested ? (
-                    <p className="small muted">✔ Takedown requested. An admin will review it.</p>
-                  ) : (
-                    me?.user?.isAdmin ? (
-                      <button type="button" className="link-button small" onClick={takeDownNow}>🚫 Take down this location (admin)</button>
-                    ) : (
-                      <button type="button" className="link-button small" onClick={() => setTakedownOpen(true)}>Request takedown</button>
-                    )
-                  )}
-                </>
+              {!location.takenDown && (
+                <Menu
+                  label="Location actions"
+                  items={[
+                    { icon: 'pin', label: location.address ? 'Correct address' : 'Add address', onClick: () => setAddressOpen(true) },
+                    me?.user?.isAdmin
+                      ? { icon: 'ban', label: 'Take down (admin)', danger: true, onClick: takeDownNow }
+                      : !data.takedownRequested && { icon: 'ban', label: 'Request takedown', onClick: () => setTakedownOpen(true) },
+                  ]}
+                />
               )}
             </div>
+            {location.takenDown ? (
+              <div className="notice-bad">
+                <strong>This location was taken down at the owner's request.</strong>
+                <span>Its passwords are hidden, and no new passwords can be added here.</span>
+              </div>
+            ) : (
+              <>
+                <LocationLabels labels={location.labels} />
+                <p className="address-text">
+                  <Icon name="pin" />
+                  <span>
+                    {location.address || 'No address yet'}
+                    <small className="muted">{regionText(location.region) || 'Region not set yet'}</small>
+                  </span>
+                </p>
+                {data.takedownRequested && <p className="small muted">Takedown requested. An admin will review it.</p>}
+              </>
+            )}
           </section>
 
-          <div className="toolbar">
-            <div className="admin-tabs sort-tabs" role="tablist">
-              <button className={sort === 'rating' ? 'on' : ''} onClick={() => setSearchParams({ sort: 'rating' })}>⭐ Best rated</button>
-              <button className={sort === 'bookmarks' ? 'on' : ''} onClick={() => setSearchParams({ sort: 'bookmarks' })}>🔖 Bookmarks</button>
-              <button className={sort === 'latest' ? 'on' : ''} onClick={() => setSearchParams({ sort: 'latest' })}>🕒 Latest</button>
-            </div>
-          </div>
-
-          {!location.takenDown && (
-          <details className="explain card">
-            <summary>How “Best rated” works</summary>
-            <ul>
-              <li>Every password is ranked by how confidently voters say it works, not just by the number of thumbs up.</li>
-              <li>A password with 1 thumbs up and no thumbs down does not beat one with many confirmed votes. Its score stays low until more people agree.</li>
-              <li>Votes lose weight over time: after 14 days a vote counts half as much. So when the Wi-Fi password changes, the new password can overtake the old one once it collects its own votes.</li>
-              <li>Ties are broken by total thumbs up, then by the number of voters.</li>
-              <li>“Bookmarks” shows the passwords that the most people have saved first. Ties go to the higher Best rated score.</li>
-              <li>“Latest” simply shows the newest passwords first.</li>
-            </ul>
-          </details>
+          {!location.takenDown && data.posts.length > 0 && (
+            <>
+              <div className="tabs" role="tablist" aria-label="Sort passwords">
+                {SORTS.map(([key, label]) => (
+                  <button key={key} type="button" role="tab" aria-selected={sort === key} className={sort === key ? 'on' : ''} onClick={() => setSearchParams({ sort: key }, { replace: true })}>{label}</button>
+                ))}
+              </div>
+              <details className="explain">
+                <summary>{data.total} password{data.total === 1 ? '' : 's'} · How is this sorted?</summary>
+                <ul>
+                  <li><b>Best rated</b> ranks by how sure voters are that a password works. One thumbs up does not beat many confirmed votes.</li>
+                  <li>Votes fade: after 14 days a vote counts half as much, so a new password can overtake an old one.</li>
+                  <li><b>Most saved</b> starts with the passwords most people saved. <b>Latest</b> starts with the newest.</li>
+                </ul>
+              </details>
+            </>
           )}
 
-          {loading && !data && <div className="card skeleton tall" />}
-
-          {data && !location.takenDown && data.posts.length === 0 && (
-            <div className="card empty">
-              <div className="big-emoji float">📡</div>
-              <h3>No passwords here yet</h3>
-              <p className="muted">Know the password? Share it and earn your first EXP.</p>
-              <Link className="btn primary" to={`/share?location=${location.id}&name=${encodeURIComponent(location.name)}`}>Add password</Link>
-            </div>
+          {!location.takenDown && data.posts.length === 0 && (
+            <EmptyCard icon="wifi" title="No passwords here yet" action={<Link className="btn primary" to={shareUrl}>Add password</Link>}>
+              Know the password? Share it and earn EXP.
+            </EmptyCard>
           )}
 
           <div className="post-list">
-            {data?.posts.map((post, i) => (
-              <Fragment key={post.id}>
-                <PostCard post={post} index={i} />
-              </Fragment>
-            ))}
+            {data.posts.map((post, i) => <PostCard key={post.id} post={post} index={i % PAGE_SIZE} />)}
+            <ShowMore
+              shown={data.posts.length}
+              total={data.total ?? data.posts.length}
+              load={(offset) => api(pageUrl(offset))}
+              onLoaded={(d) => setData((old) => ({ ...old, total: d.total, posts: addPage(old.posts, d.posts) }))}
+            />
+            {!location.takenDown && data.posts.length > 0 && (
+              <Link className="btn primary full" to={shareUrl}><Icon name="add" /> Add another password</Link>
+            )}
           </div>
-
-          {data && !location.takenDown && data.posts.length > 0 && (
-            <Link className="fab" to={`/share?location=${location.id}&name=${encodeURIComponent(location.name)}`}>➕ Add password</Link>
-          )}
 
           {takedownOpen && (
             <TakedownModal

@@ -25,6 +25,8 @@ client/android/app/src/main/assets/capacitor.*
 
 # Local-only folders
 builds/
+ad-video/
+store-assets/
 backups/
 scripts/logs/
 scripts/data/

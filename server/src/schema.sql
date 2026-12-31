@@ -13,7 +13,7 @@ CREATE TABLE IF NOT EXISTS users (
 CREATE TABLE IF NOT EXISTS locations (
   id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   name             TEXT NOT NULL,
-  normalized_name  TEXT NOT NULL UNIQUE,
+  normalized_name  TEXT NOT NULL,
   address          TEXT,
   created_by       UUID REFERENCES users(id) ON DELETE SET NULL,
   created_at       TIMESTAMPTZ NOT NULL DEFAULT now()
@@ -151,6 +151,10 @@ ALTER TABLE locations ADD COLUMN IF NOT EXISTS state_id INT REFERENCES geo_state
 ALTER TABLE locations ADD COLUMN IF NOT EXISTS city_id INT REFERENCES geo_cities(id);
 CREATE INDEX IF NOT EXISTS locations_city_idx ON locations (city_id);
 
+-- A name is unique per region, not worldwide: "Starbucks" in Bandung and in Jakarta are two locations.
+ALTER TABLE locations DROP CONSTRAINT IF EXISTS locations_normalized_name_key;
+CREATE UNIQUE INDEX IF NOT EXISTS locations_name_region_idx ON locations (normalized_name, COALESCE(country_id, 0), COALESCE(state_id, 0), COALESCE(city_id, 0));
+
 -- An address suggestion can carry a region too: the address and region are corrected together.
 -- The location's region follows the top-voted suggestion (see syncLocationRegion in routes.js).
 ALTER TABLE location_addresses ADD COLUMN IF NOT EXISTS country_id INT REFERENCES geo_countries(id);
@@ -227,3 +231,21 @@ INSERT INTO app_settings (key, value) VALUES ('ads', '{"native": false, "interst
 
 -- A Google account never keeps a device id: the device belongs to the guest it started as. Older rows are cleared here.
 UPDATE users SET device_id = NULL WHERE auth_type = 'google' AND device_id IS NOT NULL;
+
+
+-- One vote per account per post, on top of one per device (a device id can be made up, an account cannot vote twice).
+-- Older double votes are removed first: the newest vote of each account stays. Author votes ('author:...') are separate.
+DELETE FROM votes v USING votes newer
+WHERE v.post_id = newer.post_id AND v.user_id = newer.user_id
+  AND v.device_id NOT LIKE 'author:%' AND newer.device_id NOT LIKE 'author:%'
+  AND (v.created_at, v.id) < (newer.created_at, newer.id);
+CREATE UNIQUE INDEX IF NOT EXISTS votes_post_user_idx ON votes (post_id, user_id) WHERE user_id IS NOT NULL AND device_id NOT LIKE 'author:%';
+
+-- How people get online: 'wpa' (password), 'open' (no password), 'portal' (login page after joining),
+-- 'enterprise' (username and password asked by the phone).
+ALTER TABLE posts ADD COLUMN IF NOT EXISTS security TEXT NOT NULL DEFAULT 'wpa';
+ALTER TABLE posts DROP CONSTRAINT IF EXISTS posts_security_check;
+ALTER TABLE posts ADD CONSTRAINT posts_security_check CHECK (security IN ('wpa', 'open', 'portal', 'enterprise'));
+
+-- When the network details were last edited. NULL means never. Votes start again at that moment.
+ALTER TABLE posts ADD COLUMN IF NOT EXISTS changed_at TIMESTAMPTZ;

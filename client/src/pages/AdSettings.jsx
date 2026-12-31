@@ -22,7 +22,7 @@ export default function AdSettings() {
     try {
       await api('/admin/ads', { method: 'PUT', body: next });
       setCfg(next);
-      toast({ type: 'success', title: 'Ad settings saved', message: 'The app picks this up within five minutes.', icon: '📢' });
+      toast({ type: 'success', title: 'Ad settings saved', message: 'The app picks this up within five minutes.', icon: 'ads' });
     } catch (err) {
       toast({ type: 'error', title: 'Could not save', message: err.message });
     } finally {
@@ -32,7 +32,7 @@ export default function AdSettings() {
 
   return (
     <section className="card admin-item">
-      <h3>📢 Ads in the Android app</h3>
+      <h3>Ads in the Android app</h3>
       <p className="muted small">Changes reach the app within five minutes. The web app never shows ads.</p>
       <label className="switch-row">
         <input

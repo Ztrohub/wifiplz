@@ -2,12 +2,19 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="description" content="WifiPlz - share and find public Wi-Fi passwords at cafes, libraries, parks and more." />
+    <meta name="theme-color" content="#f6f4ef" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-        <title>WifiPlz</title>
+    <title>WifiPlz</title>
+    <script>
+      // Set the theme before the first paint, so dark mode does not flash white (see src/theme.js).
+      (function () {
+        var t = localStorage.getItem('wifiplz.theme');
+        var dark = t === 'dark' || (t !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

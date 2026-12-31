@@ -2,7 +2,10 @@ import { useEffect, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { Directory, Filesystem } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
+import { flushSync } from 'react-dom';
+import { createRoot } from 'react-dom/client';
 import { Modal } from './components.jsx';
+import { Icon } from './icons.jsx';
 import { useToast } from './state.jsx';
 import { API_BASE } from './api.js';
 
@@ -65,13 +68,30 @@ function loadImage(src) {
   });
 }
 
+// An icon of the app as an image, so the card can draw it.
+function iconImage(name, color) {
+  const box = document.createElement('div');
+  const root = createRoot(box);
+  flushSync(() => root.render(<Icon name={name} size={96} />));
+  const svg = box.innerHTML.replaceAll('currentColor', color);
+  root.unmount();
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  });
+}
+
 export async function drawProfileCard(profile) {
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
   const ctx = canvas.getContext('2d');
-  const serif = 'Georgia, "Times New Roman", serif';
-  const sans = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+  const serif = '"Fraunces Variable", Georgia, serif';
+  const sans = '"Inter Variable", system-ui, sans-serif';
+  // A canvas does not wait for web fonts, so load them first. Without them the fallback fonts are used.
+  await Promise.all([document.fonts.load(`700 40px ${serif}`), document.fonts.load(`600 30px ${sans}`)]).catch(() => {});
 
   // Background
   const bg = ctx.createLinearGradient(0, 0, W, H);
@@ -175,7 +195,7 @@ export async function drawProfileCard(profile) {
   }
   ctx.font = `600 32px ${sans}`;
   ctx.fillStyle = COL.muted;
-  ctx.fillText(`${profile.exp} EXP · ${profile.progress?.needed ?? 0} to next level`, 110, barY + 88);
+  ctx.fillText(`${profile.progress?.current ?? 0} / ${profile.progress?.needed ?? 0} EXP to next level`, 110, barY + 88);
 
   // Stats
   const stats = [
@@ -213,6 +233,7 @@ export async function drawProfileCard(profile) {
     ctx.fillStyle = COL.muted;
     ctx.fillText('No achievements yet. Share a password to start.', 110, 990);
   }
+  const icons = await Promise.all(shown.map((a) => iconImage(a.code, '#7a5a24')));
   shown.forEach((a, i) => {
     const col = i % 4;
     const row = Math.floor(i / 4);
@@ -223,8 +244,7 @@ export async function drawProfileCard(profile) {
     ctx.fillStyle = COL.accentSoft;
     ctx.fill();
     ctx.textAlign = 'center';
-    ctx.font = '52px sans-serif';
-    ctx.fillText(a.icon, x + w / 2, y + 62);
+    if (icons[i]) ctx.drawImage(icons[i], x + w / 2 - 24, y + 18, 48, 48);
     ctx.fillStyle = COL.ink;
     ctx.font = `600 22px ${sans}`;
     wrap(ctx, a.name, w - 16, 2).forEach((line, j) => ctx.fillText(line, x + w / 2, y + 100 + j * 26));
@@ -329,7 +349,7 @@ export function ProfileShareModal({ profile, onClose }) {
       }
     } else {
       download();
-      toast({ type: 'success', title: 'Image saved', message: 'Your browser cannot share images directly. Upload the saved picture from your gallery.', icon: '📸' });
+      toast({ type: 'success', title: 'Image saved', message: 'Your browser cannot share images directly. Upload the saved picture from your gallery.', icon: 'download' });
     }
   };
 
@@ -341,8 +361,8 @@ export function ProfileShareModal({ profile, onClose }) {
         {url && <img src={url} alt={`Profile card for ${profile.user.displayName}`} />}
       </div>
       <div className="share-actions">
-        <button className="btn primary" onClick={nativeShare} disabled={!blob}>📤 Share image</button>
-        <button className="btn share-download" onClick={download} disabled={!blob}>⬇️ Download PNG</button>
+        <button className="btn primary" onClick={nativeShare} disabled={!blob}><Icon name="share" /> Share image</button>
+        <button className="btn share-download" onClick={download} disabled={!blob}><Icon name="download" /> Download</button>
       </div>
     </Modal>
   );

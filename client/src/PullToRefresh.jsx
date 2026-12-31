@@ -11,7 +11,7 @@ export default function PullToRefresh({ onRefresh }) {
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const startY = useRef(null);
-  const fired = useRef(false);
+  const ready = useRef(false);
   const onRefreshRef = useRef(onRefresh);
   onRefreshRef.current = onRefresh;
 
@@ -22,18 +22,21 @@ export default function PullToRefresh({ onRefresh }) {
         return;
       }
       startY.current = e.touches[0].clientY;
-      fired.current = false;
+      ready.current = false;
     };
     const onMove = (e) => {
       if (startY.current == null) return;
       const dy = e.touches[0].clientY - startY.current;
       if (dy <= 0) {
+        ready.current = false;
         setPull(0);
         return;
       }
       setPull(Math.min(dy, MAX_PULL_PX));
-      if (dy >= TRIGGER_PX && !fired.current) {
-        fired.current = true;
+      ready.current = dy >= TRIGGER_PX;
+    };
+    const onEnd = () => {
+      if (startY.current != null && ready.current) {
         busyRef.current = true;
         setBusy(true);
         onRefreshRef.current();
@@ -43,27 +46,30 @@ export default function PullToRefresh({ onRefresh }) {
           setBusy(false);
         }, 900);
       }
-    };
-    const onEnd = () => {
       startY.current = null;
+      ready.current = false;
       setPull(0);
+    };
+    const onCancel = () => {
+      ready.current = false;
+      onEnd();
     };
     window.addEventListener('touchstart', onStart, { passive: true });
     window.addEventListener('touchmove', onMove, { passive: true });
     window.addEventListener('touchend', onEnd, { passive: true });
-    window.addEventListener('touchcancel', onEnd, { passive: true });
+    window.addEventListener('touchcancel', onCancel, { passive: true });
     return () => {
       window.removeEventListener('touchstart', onStart);
       window.removeEventListener('touchmove', onMove);
       window.removeEventListener('touchend', onEnd);
-      window.removeEventListener('touchcancel', onEnd);
+      window.removeEventListener('touchcancel', onCancel);
     };
   }, []);
 
   if (!busy && pull === 0) return null;
   return (
     <div className="ptr" role="status" aria-live="polite" style={{ opacity: busy ? 1 : Math.min(1, pull / TRIGGER_PX) }}>
-      {busy ? '↻ Refreshing…' : pull >= TRIGGER_PX ? '↑ Release to refresh' : '↓ Pull to refresh'}
+      {busy ? 'Refreshing…' : pull >= TRIGGER_PX ? 'Release to refresh' : 'Pull to refresh'}
     </div>
   );
 }

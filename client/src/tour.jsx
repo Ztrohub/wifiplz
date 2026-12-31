@@ -12,12 +12,12 @@ const NATIVE = Capacitor.isNativePlatform();
 // Each step points at a visible element on the home page. Missing elements show the card without a spotlight.
 const STEPS = [
   { sel: '.search', title: 'Search any place', text: 'Type a cafe, library or park to find its Wi-Fi passwords.' },
-  { sel: '.saved-strip', title: 'Your bookmarks', text: 'Passwords you save show up here first. Tap one to open it.' },
+  { sel: '.saved-strip', title: 'Your saved passwords', text: 'Passwords you save show up here. Tap one to open it.' },
+  { sel: '.tour-hot', title: 'Popular hotspots', text: 'Tap a spot to see its passwords. Sort them by best rated, most saved or latest.' },
   { sel: '.player-card', title: 'Your player card', text: 'Guests get a random name. Share and vote to earn EXP and level up.' },
-  { sel: '.tour-hot', title: 'Popular hotspots', text: 'Tap a spot to see its passwords. Sort them by Best rated or Latest.' },
-  { sel: '.nav-links a[href="/share"], .bottom-nav a[href="/share"]', title: 'Share a password', text: 'Add the location, SID and password. Duplicate passwords are blocked.' },
-  { sel: '.nav-links a[href="/bookmarks"], .bottom-nav a[href="/bookmarks"]', title: 'Saved passwords', text: 'Everything you bookmarked, with its own search bar.' },
-  { sel: '.nav-links a[href="/me"], .bottom-nav a[href="/me"]', title: 'Profile and achievements', text: 'Track your level, achievements and posts. Replay this tour anytime from your profile.' },
+  { sel: '.nav-links a[href="/share"], .bottom-nav a[href="/share"]', title: 'Share a password', text: 'Add the location, network name and password. Duplicate passwords are blocked.' },
+  { sel: '.nav-links a[href="/bookmarks"], .bottom-nav a[href="/bookmarks"]', title: 'Saved', text: 'Everything you saved, with its own search bar.' },
+  { sel: '.nav-links a[href="/me"], .bottom-nav a[href="/me"]', title: 'Profile and settings', text: 'Track your level, achievements and posts. Replay this tour anytime from Settings.' },
 ];
 
 const TourContext = createContext(null);

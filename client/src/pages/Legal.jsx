@@ -4,10 +4,10 @@ import { Link } from 'react-router-dom';
 function LegalPage({ title, children }) {
   return (
     <div className="page legal">
-      <Link className="link small" to="/">← Back to hotspots</Link>
+      <Link className="link small" to="/">Back to hotspots</Link>
       <article className="card legal-card">
         <h1>{title}</h1>
-        <p className="muted small">Last updated: December 25, 2026</p>
+        <p className="muted small">Last updated: December 31, 2026</p>
         {children}
       </article>
     </div>
@@ -40,7 +40,7 @@ export function Privacy() {
         </li>
         <li>
           <strong>Your activity:</strong> locations you add, the Wi-Fi network name and password you share, optional addresses
-          and regions, votes (thumbs up or down), bookmarks, achievements and experience points, the guided-tour status, and your
+          and regions, votes (thumbs up or down), saved passwords, achievements and experience points, the guided-tour status, and your
           profile region (country, state or province, and city) if you choose one.
         </li>
         <li>
@@ -61,14 +61,14 @@ export function Privacy() {
       <h2>What other people can see</h2>
       <p>
         Anyone can see the locations, network names, passwords, addresses, regions, vote counts, and the public profile of the
-        player who shared a password (display name, level, posts, and achievements). Your bookmarks are private to you.
+        player who shared a password (display name, level, posts, and achievements). Your saved passwords are private to you.
         Your email address is never shown to other users.
       </p>
 
       <h2>How we use your data</h2>
       <ul>
         <li>To run the service: show passwords, rank them, and keep your progress and history.</li>
-        <li>To prevent abuse: one vote per device per password, duplicate detection, and reviewing takedown requests and reports.</li>
+        <li>To prevent abuse: one vote per account and per device for each password, duplicate detection, and reviewing takedown requests and reports.</li>
         <li>To suggest nearby or popular places using the region you chose.</li>
         <li>To respond to your feedback and takedown requests.</li>
       </ul>
@@ -91,7 +91,7 @@ export function Privacy() {
 
       <h2>Third parties</h2>
       <ul>
-        <li><strong>Google:</strong> when you use Google sign-in, Google processes that sign-in under its own privacy policy. The site loads fonts from Google Fonts, so your browser connects to Google's servers.</li>
+        <li><strong>Google:</strong> when you use Google sign-in, Google processes that sign-in under its own privacy policy.</li>
         <li><strong>Hosting:</strong> the service is hosted by Oracle Cloud.</li>
       </ul>
       <p>
@@ -103,7 +103,7 @@ export function Privacy() {
       <p>
         We keep your data while your account exists. You can delete your account at any time, in the app or on the website (see{' '}
         <Link to="/delete-account">How to delete your account</Link>). Deleting an account removes its posts (with the votes and
-        reports on them), bookmarks, achievements and blocks from our live database at once. Votes you cast on other people's
+        reports on them), saved passwords, achievements and blocks from our live database at once. Votes you cast on other people's
         posts, hotspots you added, and feedback you sent are kept without your name, and are not deleted on a schedule.
         Backups are kept for 30 days. Deletion requests that are not made in the app are processed within 30 days.
       </p>
@@ -157,9 +157,9 @@ export function Terms() {
 
       <h2>Reporting</h2>
       <p>
-        Every shared password and every player profile has a <strong>Report</strong> button. Use it for content that is illegal,
+        Every shared password and every player profile has a <strong>Report</strong> option in its menu (the three dots). Use it for content that is illegal,
         harmful, spam, a private network, or otherwise breaks these terms. Each report is sent to our admin team for review.
-        You can also block a player from their profile page. Their posts are then hidden for you, and you can unblock them at any time.
+        You can also block a player from the menu on their profile page. Their posts are then hidden for you, and you can unblock them at any time.
       </p>
 
       <h2>Moderation</h2>
@@ -219,20 +219,20 @@ export function DeleteAccount() {
     <LegalPage title="Delete your account">
       <p>
         You can delete your WifiPlz account and its data at any time. Deleting an account is permanent and removes your
-        account, display name and sign-in details, your posts (with the votes and reports on them), bookmarks, achievements and
+        account, display name and sign-in details, your posts (with the votes and reports on them), saved passwords, achievements and
         blocked players. Votes you cast on other people's posts, hotspots you added, and feedback you sent are kept without your
         name. Requests made outside the app are processed within 30 days, and backups are kept for 30 days.
       </p>
 
       <h2>In the Android app</h2>
       <ol>
-        <li>Open your profile (the person icon at the bottom).</li>
+        <li>Open your profile (the person icon at the bottom), then tap <strong>Settings</strong>.</li>
         <li>Tap <strong>Delete account</strong> and confirm.</li>
       </ol>
 
       <h2>On the website</h2>
       <ol>
-        <li>Open your profile from the top menu.</li>
+        <li>Open your profile from the top menu, then choose <strong>Settings</strong>.</li>
         <li>Tap <strong>Delete account</strong> and confirm.</li>
       </ol>
 

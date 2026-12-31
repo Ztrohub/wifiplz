@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api.js';
 import { useAuth, useToast } from '../state.jsx';
-import { timeAgo } from '../components.jsx';
+import { AccountNotice, EmptyCard, timeAgo } from '../components.jsx';
 import AdSettings from './AdSettings.jsx';
 
 const STATUS_LABEL = { pending: 'Pending', accepted: 'Taken down', rejected: 'Rejected' };
@@ -48,7 +48,7 @@ function InboxCard({ item, title, titleTo, details, pills, note, actions, onRead
           )}
           <span className="small muted">{timeAgo(item.createdAt)}</span>
         </div>
-        {item.readAt && <span className="read-badge">✓ Sudah dibaca</span>}
+        {item.readAt && <span className="read-badge">Read</span>}
       </header>
       {details}
       <div className="pill-row">{pills}</div>
@@ -56,7 +56,7 @@ function InboxCard({ item, title, titleTo, details, pills, note, actions, onRead
       <div className="manage-row">
         {actions}
         {!item.readAt && (
-          <button className="btn ghost small" onClick={onRead}>✓ Mark as read</button>
+          <button className="btn ghost small" onClick={onRead}>Mark as read</button>
         )}
       </div>
     </article>
@@ -127,7 +127,7 @@ export default function Admin() {
 
   const askDeleteReport = (r) =>
     dialog({
-      icon: '🗑️',
+      icon: 'delete',
       title: 'Delete this password?',
       message: 'The password and all its reports are removed. This cannot be undone.',
       confirm: 'Delete password',
@@ -149,25 +149,20 @@ export default function Admin() {
 
   const askBanUser = (r) =>
     dialog({
-      icon: '⛔',
+      icon: 'ban',
       title: 'Ban this player?',
-      message: 'Their passwords, votes and bookmarks disappear for everyone else. They still see everything themselves.',
+      message: 'Their passwords and votes disappear for everyone else. They still see everything themselves.',
       confirm: 'Ban player',
       secondary: 'Cancel',
       onConfirm: () => decideUserReport(r, 'ban'),
     });
 
-  if (!me) return <div className="page"><div className="card skeleton tall" /></div>;
+  if (!me) return <AccountNotice />;
 
   if (!me.user.isAdmin) {
     return (
       <div className="page">
-        <div className="card empty">
-          <div className="big-emoji">🔒</div>
-          <h3>Admins only</h3>
-          <p className="muted">This page is for WifiPlz admins.</p>
-          <Link className="btn primary" to="/">Back to home</Link>
-        </div>
+        <EmptyCard icon="lock" title="Admins only" action={<Link className="btn primary" to="/">Back to home</Link>}>This page is for WifiPlz admins.</EmptyCard>
       </div>
     );
   }
@@ -181,7 +176,7 @@ export default function Admin() {
         type: 'success',
         title: action === 'accept' ? 'Location taken down' : 'Takedown rejected',
         message: action === 'accept' ? `${item.location.name} is hidden from everyone.` : 'The location stays online.',
-        icon: action === 'accept' ? '🚫' : '✅',
+        icon: action === 'accept' ? 'ban' : 'success',
       });
     } catch (err) {
       toast({ type: 'error', title: 'Could not update', message: err.message });
@@ -192,9 +187,9 @@ export default function Admin() {
 
   const askAccept = (item) => {
     dialog({
-      icon: '🚫',
+      icon: 'ban',
       title: `Take down ${item.location.name}?`,
-      message: 'Every password here, including ones people bookmarked, will be hidden. Nobody can add new passwords to this location.',
+      message: 'Every password here, including ones people saved, will be hidden. Nobody can add new passwords to this location.',
       confirm: 'Accept takedown',
       secondary: 'Cancel',
       onConfirm: () => decide(item, 'accept'),
@@ -203,7 +198,7 @@ export default function Admin() {
 
   const markAllButton = (count, onClick) => (
     <div className="inbox-bar">
-      <button className="btn ghost small" disabled={!count} onClick={onClick}>✓ Mark all as read ({count})</button>
+      <button className="btn ghost small" disabled={!count} onClick={onClick}>Mark all as read ({count})</button>
     </div>
   );
 
@@ -216,10 +211,10 @@ export default function Admin() {
     <div className="page admin">
       <h1 className="page-title">Admin</h1>
       <div className="admin-tabs" role="tablist">
-        <button className={tab === 'takedowns' ? 'on' : ''} onClick={() => setTab('takedowns')}>🚫 Takedowns</button>
-        <button className={tab === 'feedback' ? 'on' : ''} onClick={() => setTab('feedback')}>💌 Feedback</button>
-        <button className={tab === 'reports' ? 'on' : ''} onClick={() => setTab('reports')}>🚩 Reports</button>
-        <button className={tab === 'ads' ? 'on' : ''} onClick={() => setTab('ads')}>📢 Ads</button>
+        <button type="button" role="tab" aria-selected={tab === 'takedowns'} className={tab === 'takedowns' ? 'on' : ''} onClick={() => setTab('takedowns')}>Takedowns</button>
+        <button type="button" role="tab" aria-selected={tab === 'feedback'} className={tab === 'feedback' ? 'on' : ''} onClick={() => setTab('feedback')}>Feedback</button>
+        <button type="button" role="tab" aria-selected={tab === 'reports'} className={tab === 'reports' ? 'on' : ''} onClick={() => setTab('reports')}>Reports</button>
+        <button type="button" role="tab" aria-selected={tab === 'ads'} className={tab === 'ads' ? 'on' : ''} onClick={() => setTab('ads')}>Ads</button>
       </div>
 
       {error && <div className="card empty"><p className="error">{error}</p></div>}
@@ -229,7 +224,7 @@ export default function Admin() {
           {markAllButton(unreadOf(takedowns), () => markAllRead('takedowns', setTakedowns))}
           {takedowns === null && !error && <div className="card skeleton tall" />}
           {takedowns && takedowns.length === 0 && (
-            <div className="card empty"><div className="big-emoji">🎉</div><h3>No takedown requests</h3></div>
+            <EmptyCard icon="success" title="No takedown requests" />
           )}
           {takedownSorted?.map((t) => (
             <InboxCard
@@ -239,7 +234,7 @@ export default function Admin() {
               titleTo={`/location/${t.location.id}`}
               details={
                 <p className="small muted">
-                  {STATUS_LABEL[t.status]} · {t.ownerConfirmed ? '✔ Requester confirmed ownership' : '⚠ Ownership not confirmed'}
+                  {STATUS_LABEL[t.status]} · {t.ownerConfirmed ? 'Requester confirmed ownership' : 'Ownership not confirmed'}
                 </p>
               }
               pills={<UserPill id={t.requesterId} role="Requested by" name={t.requester} />}
@@ -261,15 +256,15 @@ export default function Admin() {
       {tab === 'reports' && (
         <div className="post-list">
           <div className="admin-tabs sub-tabs" role="tablist">
-            <button className={reportKind === 'posts' ? 'on' : ''} onClick={() => setReportKind('posts')}>📝 Passwords</button>
-            <button className={reportKind === 'accounts' ? 'on' : ''} onClick={() => setReportKind('accounts')}>👤 Accounts</button>
+            <button type="button" role="tab" aria-selected={reportKind === 'posts'} className={reportKind === 'posts' ? 'on' : ''} onClick={() => setReportKind('posts')}>Passwords</button>
+            <button type="button" role="tab" aria-selected={reportKind === 'accounts'} className={reportKind === 'accounts' ? 'on' : ''} onClick={() => setReportKind('accounts')}>Accounts</button>
           </div>
           {reportKind === 'posts' && (
             <>
               {markAllButton(unreadOf(reports), () => markAllRead('post-reports', setReports))}
               {reports === null && !error && <div className="card skeleton tall" />}
               {reports && reports.length === 0 && (
-                <div className="card empty"><div className="big-emoji">✅</div><h3>No password reports</h3></div>
+                <EmptyCard icon="success" title="No password reports" />
               )}
               {reportsSorted?.map((r) => (
                 <InboxCard
@@ -312,7 +307,7 @@ export default function Admin() {
               {markAllButton(unreadOf(userReports), () => markAllRead('user-reports', setUserReports))}
               {userReports === null && !error && <div className="card skeleton tall" />}
               {userReports && userReports.length === 0 && (
-                <div className="card empty"><div className="big-emoji">✅</div><h3>No account reports</h3></div>
+                <EmptyCard icon="success" title="No account reports" />
               )}
               {userReportsSorted?.map((r) => (
                 <InboxCard
@@ -355,7 +350,7 @@ export default function Admin() {
           {markAllButton(unreadOf(feedback), () => markAllRead('feedback', setFeedback))}
           {feedback === null && !error && <div className="card skeleton tall" />}
           {feedback && feedback.length === 0 && (
-            <div className="card empty"><div className="big-emoji">📭</div><h3>No feedback yet</h3></div>
+            <EmptyCard icon="inbox" title="No feedback yet" />
           )}
           {feedbackSorted?.map((f) => (
             <InboxCard

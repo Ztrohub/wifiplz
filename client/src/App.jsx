@@ -2,13 +2,15 @@ import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import PullToRefresh from './PullToRefresh.jsx';
 import { BrowserRouter, Link, Route, Routes, useLocation } from 'react-router-dom';
 import { AuthProvider, ToastProvider, useAuth } from './state.jsx';
-import { BottomNav, ConfettiLayer, Navbar } from './components.jsx';
+import { BottomNav, ConfettiLayer, EmptyCard, Navbar } from './components.jsx';
+import ErrorBoundary from './ErrorBoundary.jsx';
 import Home from './pages/Home.jsx';
 // Less-visited screens load on demand, so the first screen downloads less code.
 const Location = lazy(() => import('./pages/Location.jsx'));
 const NewPost = lazy(() => import('./pages/NewPost.jsx'));
 const Profile = lazy(() => import('./pages/Profile.jsx'));
 const Bookmarks = lazy(() => import('./pages/Bookmarks.jsx'));
+const Settings = lazy(() => import('./pages/Settings.jsx'));
 const Feedback = lazy(() => import('./pages/Feedback.jsx'));
 const Admin = lazy(() => import('./pages/Admin.jsx'));
 const DeleteAccount = lazy(() => import('./pages/Legal.jsx').then((m) => ({ default: m.DeleteAccount })));
@@ -49,6 +51,7 @@ function Shell() {
             <p>Loading your player profile…</p>
           </div>
         ) : (
+          <ErrorBoundary>
           <Suspense fallback={<div className="page loading"><div className="loader" /></div>}>
           <Routes>
             <Route path="/" element={<Home />} />
@@ -61,22 +64,20 @@ function Shell() {
             <Route path="/terms" element={<Terms />} />
             <Route path="/contact" element={<Contact />} />
             <Route path="/delete-account" element={<DeleteAccount />} />
+            <Route path="/settings" element={<Settings />} />
             <Route path="/me" element={<Profile />} />
             <Route path="/user/:id" element={<Profile />} />
             <Route
               path="*"
               element={
                 <div className="page">
-                  <div className="card empty">
-                    <div className="big-emoji float">🧭</div>
-                    <h3>Page not found</h3>
-                    <Link className="btn primary" to="/">Back to home</Link>
-                  </div>
+                  <EmptyCard icon="compass" title="Page not found" action={<Link className="btn primary" to="/">Back to home</Link>} />
                 </div>
               }
             />
           </Routes>
           </Suspense>
+          </ErrorBoundary>
         )}
       </main>
       <footer className="site-footer">

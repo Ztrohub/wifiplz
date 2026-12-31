@@ -18,7 +18,7 @@ export default function AddressModal({ locationId, addresses, currentRegion, onC
     e.preventDefault();
     const address = draft.trim();
     if (address.length < 5) {
-      toast({ type: 'error', title: 'Address too short', message: 'Write the full street address.', icon: '📍' });
+      toast({ type: 'error', title: 'Address too short', message: 'Write the full street address.', icon: 'pin' });
       return;
     }
     setBusy(true);
@@ -26,9 +26,9 @@ export default function AddressModal({ locationId, addresses, currentRegion, onC
       const res = await api(`/locations/${locationId}/addresses`, { method: 'POST', body: { address, region: region.countryId ? region : null } });
       setDraft('');
       onChange(res.addresses);
-      toast({ type: 'success', title: 'Correction suggested', message: 'Other visitors can agree with it.', icon: '📍' });
+      toast({ type: 'success', title: 'Correction suggested', message: 'Other visitors can agree with it.', icon: 'pin' });
     } catch (err) {
-      toast({ type: 'error', title: 'Could not suggest', message: err.message, icon: '⚠️' });
+      toast({ type: 'error', title: 'Could not suggest', message: err.message });
     } finally {
       setBusy(false);
     }
@@ -46,7 +46,7 @@ export default function AddressModal({ locationId, addresses, currentRegion, onC
   return (
     <Modal open onClose={onClose} title="Address of this location" wide>
       <p className="muted small">
-        One address is shown to everyone. The suggestion with the most agreeing devices wins. Agree with the one that is right,
+        One address is shown to everyone. The suggestion with the most agreeing players wins. Agree with the one that is right,
         or suggest a correction.
       </p>
       <div className="address-list">
@@ -54,12 +54,12 @@ export default function AddressModal({ locationId, addresses, currentRegion, onC
           <div key={a.id} className={`address-item ${i === 0 ? 'top' : ''}`}>
             <div>
               <strong>{a.address}</strong>
-              {regionText(a.region) && <small className="muted">📍 {regionText(a.region)}</small>}
+              {regionText(a.region) && <small className="muted">{regionText(a.region)}</small>}
               {i === 0 && <span className="chip ok">Shown</span>}
               <small className="muted">{a.votes} agree{a.votes === 1 ? 's' : ''}</small>
             </div>
             <button type="button" className={`btn small ${a.mine ? 'primary' : 'ghost'}`} onClick={() => agree(a)}>
-              {a.mine ? '✓ You agree' : 'Agree'}
+              {a.mine ? 'You agree' : 'Agree'}
             </button>
           </div>
         ))}

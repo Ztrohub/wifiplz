@@ -23,7 +23,7 @@ export default function Feedback() {
       await api('/feedback', { method: 'POST', body: { message: text } });
       setMessage('');
       setSent(true);
-      toast({ type: 'success', title: 'Thank you!', message: 'Your feedback reached the WifiPlz team.', icon: '💌' });
+      toast({ type: 'success', title: 'Thank you!', message: 'Your feedback reached the WifiPlz team.', icon: 'feedback' });
     } catch (err) {
       setError(err.message);
     } finally {
@@ -34,7 +34,7 @@ export default function Feedback() {
   return (
     <div className="page feedback">
       <h1 className="page-title">Send feedback</h1>
-      <p className="muted">Found a bug, have an idea, or want a password location removed? Tell us here. Only the WifiPlz admins can read it.</p>
+      <p className="muted">Found a bug, have an idea, or something should be removed? Tell us here. Only the WifiPlz admins can read it.</p>
 
       <form className="card form" onSubmit={submit} noValidate>
         <label className="field">
@@ -54,7 +54,7 @@ export default function Feedback() {
         {error && <p className="error">{error}</p>}
         {sent && <p className="success">Sent. You can write more anytime.</p>}
         <div className="detail-actions">
-          <Link className="btn ghost" to="/me">Back to profile</Link>
+          <Link className="btn ghost" to="/settings">Back to settings</Link>
           <button className="btn primary" disabled={sending}>{sending ? 'Sending…' : 'Send feedback'}</button>
         </div>
       </form>

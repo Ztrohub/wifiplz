@@ -25,7 +25,7 @@ export default function TakedownModal({ locationId, locationName, onDone, onClos
     setError('');
     try {
       await api(`/locations/${locationId}/takedown`, { method: 'POST', body: { note: note.trim(), ownerConfirmed: owner } });
-      toast({ type: 'success', title: 'Takedown requested', message: `An admin will review the request for ${locationName}.`, icon: '📨' });
+      toast({ type: 'success', title: 'Takedown requested', message: `An admin will review the request for ${locationName}.`, icon: 'success' });
       onDone?.();
     } catch (err) {
       setError(err.message);
