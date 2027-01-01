@@ -51,7 +51,7 @@
     <section class="legal">
       <div class="legal-card">
         <h1>Join the WifiPlz tester program</h1>
-        <p class="muted">Two steps: join the tester group first, then install the app from Google Play.</p>
+        <p class="muted">Three steps: join the tester group, become a tester on Google Play, then install the app. Use the same Google account for all of them.</p>
 
         <div class="tester-steps">
           <h2>Step 1: Join the tester group</h2>
@@ -60,10 +60,16 @@
             <span class="tester-btn-hint">Sign in with the Google account you use on your phone</span>
           </a>
 
-          <h2>Step 2: Install the app</h2>
-          <a id="install-app" class="tester-btn is-waiting" href="https://play.google.com/store/apps/details?id=com.ztroidlabs.wifiplz" target="_blank" rel="noopener" aria-disabled="true">
+          <h2>Step 2: Become a tester</h2>
+          <a id="opt-in" class="tester-btn is-waiting" href="https://play.google.com/apps/testing/com.ztroidlabs.wifiplz" target="_blank" rel="noopener">
+            <span class="tester-btn-label">Become a tester on Google Play</span>
+            <span id="opt-in-hint" class="tester-btn-hint">Join the group above first</span>
+          </a>
+
+          <h2>Step 3: Install the app</h2>
+          <a id="install-app" class="tester-btn is-waiting" href="https://play.google.com/store/apps/details?id=com.ztroidlabs.wifiplz" target="_blank" rel="noopener">
             <span class="tester-btn-label">Install WifiPlz from Google Play</span>
-            <span id="install-hint" class="tester-btn-hint">Join the group above first</span>
+            <span id="install-hint" class="tester-btn-hint">Become a tester above first</span>
           </a>
           <p id="tester-note" class="tester-note" role="status" aria-live="polite"></p>
         </div>
@@ -87,30 +93,39 @@
 
   <script>
     (function () {
-      var joinBtn = document.getElementById('join-group');
-      var installBtn = document.getElementById('install-app');
-      var installHint = document.getElementById('install-hint');
       var note = document.getElementById('tester-note');
-      var joined = false;
+      var joinBtn = document.getElementById('join-group');
+      var optInBtn = document.getElementById('opt-in');
+      var installBtn = document.getElementById('install-app');
 
-      function enableInstall() {
-        joined = true;
-        installBtn.classList.remove('is-waiting');
-        installBtn.removeAttribute('aria-disabled');
-        installHint.textContent = 'Tap to open the Google Play page and install';
+      function enable(btn, hintId, hint) {
+        btn.classList.remove('is-waiting');
+        document.getElementById(hintId).textContent = hint;
         note.textContent = '';
         note.classList.remove('is-warn');
       }
 
+      function warn(text) {
+        note.textContent = text;
+        note.classList.add('is-warn');
+      }
+
+      // The grey buttons still open their links; only their look changes until the step before is done.
       joinBtn.addEventListener('click', function () {
-        enableInstall();
+        enable(optInBtn, 'opt-in-hint', 'Tap “Become a tester” on the page that opens');
+      });
+
+      optInBtn.addEventListener('click', function () {
+        if (optInBtn.classList.contains('is-waiting')) {
+          warn('Google Play only accepts members of the tester group. If the page says the app is not available, do Step 1 first.');
+        }
+        installBtn.classList.remove('is-waiting');
+        document.getElementById('install-hint').textContent = 'Tap to open the Google Play page and install';
       });
 
       installBtn.addEventListener('click', function () {
-        // The grey button still opens the store link; only its look changes until the group is joined.
-        if (!joined) {
-          note.textContent = 'You can install now, but please join the tester group first (Step 1) so the app can be used.';
-          note.classList.add('is-warn');
+        if (installBtn.classList.contains('is-waiting')) {
+          warn('Please do Steps 1 and 2 first. Google Play shows the app only to testers.');
         }
       });
     })();
