@@ -2,6 +2,7 @@ package com.ztroidlabs.wifiplz;
 
 import android.os.Bundle;
 import android.webkit.WebView;
+import androidx.activity.EdgeToEdge;
 import androidx.activity.OnBackPressedCallback;
 import androidx.core.splashscreen.SplashScreen;
 import com.getcapacitor.BridgeActivity;
@@ -18,6 +19,9 @@ public class MainActivity extends BridgeActivity {
         SplashScreen.installSplashScreen(this);
         registerPlugin(GoogleAuthPlugin.class);
         super.onCreate(savedInstanceState);
+        // Draws behind the clock and the gesture bar on every Android version. Android 15+ always does this.
+        // Capacitor's SystemBars then gives the free space to the page (--safe-area-inset-* in styles.css).
+        EdgeToEdge.enable(this);
 
         // The back button or gesture goes to the previous page of the app, and closes the app only from the first page.
         // Android 16 no longer calls onBackPressed(), so this uses the callback that works on every version.
