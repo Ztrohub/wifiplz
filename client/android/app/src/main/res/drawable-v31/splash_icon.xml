@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12 and newer can animate the launch icon: the signal fills up from the dot. Same mark as drawable/splash_icon.xml. -->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt">
+    <aapt:attr name="android:drawable">
+        <vector
+            android:width="288dp"
+            android:height="288dp"
+            android:viewportWidth="288"
+            android:viewportHeight="288">
+            <path
+                android:fillColor="@color/splash_halo"
+                android:pathData="M144,54 A90,90 0 1 1 143.99,54 Z" />
+            <path
+                android:fillColor="@color/splash_dot"
+                android:pathData="M144,170 A9,9 0 1 1 143.99,170 Z" />
+            <path
+                android:name="arc1"
+                android:pathData="M127.03,162.03 A24,24 0 0 1 160.97,162.03"
+                android:strokeAlpha="0.2"
+                android:strokeColor="@color/splash_mark"
+                android:strokeLineCap="round"
+                android:strokeWidth="13" />
+            <path
+                android:name="arc2"
+                android:pathData="M110.06,145.06 A48,48 0 0 1 177.94,145.06"
+                android:strokeAlpha="0.2"
+                android:strokeColor="@color/splash_mark"
+                android:strokeLineCap="round"
+                android:strokeWidth="13" />
+            <path
+                android:name="arc3"
+                android:pathData="M93.09,128.09 A72,72 0 0 1 194.91,128.09"
+                android:strokeAlpha="0.2"
+                android:strokeColor="@color/splash_mark"
+                android:strokeLineCap="round"
+                android:strokeWidth="13" />
+        </vector>
+    </aapt:attr>
+    <target android:name="arc1">
+        <aapt:attr name="android:animation">
+            <objectAnimator
+                android:duration="220"
+                android:interpolator="@android:interpolator/fast_out_slow_in"
+                android:propertyName="strokeAlpha"
+                android:startOffset="100"
+                android:valueFrom="0.2"
+                android:valueTo="1"
+                android:valueType="floatType" />
+        </aapt:attr>
+    </target>
+    <target android:name="arc2">
+        <aapt:attr name="android:animation">
+            <objectAnimator
+                android:duration="220"
+                android:interpolator="@android:interpolator/fast_out_slow_in"
+                android:propertyName="strokeAlpha"
+                android:startOffset="240"
+                android:valueFrom="0.2"
+                android:valueTo="1"
+                android:valueType="floatType" />
+        </aapt:attr>
+    </target>
+    <target android:name="arc3">
+        <aapt:attr name="android:animation">
+            <objectAnimator
+                android:duration="220"
+                android:interpolator="@android:interpolator/fast_out_slow_in"
+                android:propertyName="strokeAlpha"
+                android:startOffset="380"
+                android:valueFrom="0.2"
+                android:valueTo="1"
+                android:valueType="floatType" />
+        </aapt:attr>
+    </target>
+</animated-vector>

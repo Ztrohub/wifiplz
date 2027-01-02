@@ -13,14 +13,16 @@
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
         <item name="android:background">@null</item>
+        <item name="android:windowBackground">@color/splash_background</item>
     </style>
 
 
-    <!-- Launch screen. Android 12+ reads the window splash attributes below (the icon is the logo box);
+    <!-- Launch screen. Android 12+ reads the window splash attributes below (the Wi-Fi mark);
          Android 11 and older get the same look from the core-splashscreen library. -->
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/splash_background</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/splash_icon</item>
+        <item name="windowSplashScreenAnimationDuration">600</item>
         <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
         <item name="android:windowBackground">@color/splash_background</item>
         <item name="android:forceDarkAllowed">false</item>

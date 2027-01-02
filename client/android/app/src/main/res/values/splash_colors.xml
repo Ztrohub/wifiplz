@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Launch screen background. The same cream as the WifiPlz logo, so the logo box blends in. Used in light and dark mode. -->
+    <!-- Launch screen colors, light mode. The same colors as #splash in client/index.html. -->
     <color name="splash_background">#F6F4EF</color>
+    <color name="splash_halo">#E4EFEA</color>
+    <color name="splash_mark">#2F6F5E</color>
+    <color name="splash_dot">#C9A46A</color>
 </resources>

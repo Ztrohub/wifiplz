@@ -13,10 +13,66 @@
         var t = localStorage.getItem('wifiplz.theme');
         var dark = t === 'dark' || (t !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
         document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+        // Only the Android app opens with the splash below. Capacitor sets window.Capacitor before this runs.
+        if (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) {
+          document.documentElement.classList.add('has-splash');
+        }
       })();
     </script>
+    <style>
+      /* Continues the Android launch screen (res/drawable/splash_icon.xml): same mark, size, place and colors. */
+      #splash { display: none; }
+      .has-splash #splash { --s-bg: #f6f4ef; --s-halo: #e4efea; --s-mark: #2f6f5e; --s-ink: #1f2a2e; --s-muted: #616b6f;
+        display: block; position: fixed; inset: 0; z-index: 1000; overflow: hidden; background: var(--s-bg); transition: opacity 0.3s ease; }
+      .has-splash[data-theme='dark'] #splash { --s-bg: #12181a; --s-halo: #1e3831; --s-mark: #74c4ab; --s-ink: #e9eeec; --s-muted: #a3afae; }
+      #splash.out { opacity: 0; pointer-events: none; }
+      #splash svg { position: absolute; left: 50%; top: 50%; width: 288px; height: 288px; margin: -144px 0 0 -144px; overflow: visible; }
+      #splash .halo { fill: var(--s-halo); }
+      #splash .ring { fill: none; stroke: var(--s-mark); stroke-width: 2; opacity: 0; transform-origin: 144px 144px; }
+      #splash .arcs { fill: none; stroke: var(--s-mark); stroke-width: 13; stroke-linecap: round; }
+      #splash .dot { fill: #c9a46a; }
+      #splash .words { position: absolute; left: 0; right: 0; top: calc(50% + 112px); text-align: center; opacity: 0; }
+      #splash .name { font: 700 34px/1 'Fraunces Variable', Georgia, serif; letter-spacing: -0.02em; color: var(--s-ink); }
+      #splash .name i { color: var(--s-mark); }
+      #splash .tag { margin: 10px 0 0; font: 400 15px/1.4 'Inter Variable', system-ui, sans-serif; color: var(--s-muted); }
+      #splash.go .words { opacity: 1; animation: splash-rise 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+      #splash.go .ring { animation: splash-ring 1.5s ease-out 0.15s infinite; }
+      #splash.go .arcs path { animation: splash-signal 1.5s ease-in-out 0.9s infinite; }
+      #splash.go .arcs .a2 { animation-delay: 1.02s; }
+      #splash.go .arcs .a3 { animation-delay: 1.14s; }
+      @keyframes splash-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+      @keyframes splash-ring { 0% { opacity: 0.45; transform: scale(1); } 100% { opacity: 0; transform: scale(1.2); } }
+      @keyframes splash-signal { 0%, 60%, 100% { opacity: 1; } 30% { opacity: 0.3; } }
+      @media (max-height: 480px) { #splash .words { top: auto; bottom: 14px; } #splash .tag { display: none; } }
+      @media (prefers-reduced-motion: reduce) { #splash *, #splash.go * { animation: none !important; } }
+    </style>
   </head>
   <body>
+    <div id="splash" aria-hidden="true">
+      <svg viewBox="0 0 288 288">
+        <circle class="ring" cx="144" cy="144" r="90"/>
+        <circle class="halo" cx="144" cy="144" r="90"/>
+        <circle class="dot" cx="144" cy="179" r="9"/>
+        <g class="arcs"><path class="a1" d="M127.03,162.03 A24,24 0 0 1 160.97,162.03"/><path class="a2" d="M110.06,145.06 A48,48 0 0 1 177.94,145.06"/><path class="a3" d="M93.09,128.09 A72,72 0 0 1 194.91,128.09"/></g>
+      </svg>
+      <div class="words">
+        <div class="name">WIFI<i>PLZ</i></div>
+        <p class="tag">Find Wi-Fi near you</p>
+      </div>
+    </div>
+    <script>
+      // The Android launch screen covers the page until it is loaded, so the motion starts then.
+      // src/splash.js hides this when the app is ready. The timer is the fallback if the app never gets there.
+      (function () {
+        var splash = document.getElementById('splash');
+        if (!document.documentElement.classList.contains('has-splash')) { splash.remove(); return; }
+        window.addEventListener('load', function () {
+          window.splashStart = performance.now();
+          splash.classList.add('go');
+        });
+        setTimeout(function () { splash.remove(); }, 6000);
+      })();
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>

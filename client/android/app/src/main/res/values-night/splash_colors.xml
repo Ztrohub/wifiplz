@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Launch screen colors, dark mode. The same colors as #splash in client/index.html. -->
+    <color name="splash_background">#12181A</color>
+    <color name="splash_halo">#1E3831</color>
+    <color name="splash_mark">#74C4AB</color>
+    <color name="splash_dot">#C9A46A</color>
+</resources>

@@ -18,9 +18,11 @@ const Contact = lazy(() => import('./pages/Legal.jsx').then((m) => ({ default: m
 const Privacy = lazy(() => import('./pages/Legal.jsx').then((m) => ({ default: m.Privacy })));
 const Terms = lazy(() => import('./pages/Legal.jsx').then((m) => ({ default: m.Terms })));
 import CookieBanner from './CookieBanner.jsx';
+import AppUpdate from './AppUpdate.jsx';
 import TermsGate from './TermsGate.jsx';
 import { TourProvider } from './tour.jsx';
 import QrLayer from './QrLayer.jsx';
+import { hideSplash } from './splash.js';
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -36,6 +38,14 @@ function Shell() {
   // Pull-to-refresh bumps this key: the page remounts and loads its data again.
   const [refreshKey, setRefreshKey] = useState(0);
   const refresh = useCallback(() => setRefreshKey((k) => k + 1), []);
+  // On a slow connection the app appears after 3.5 seconds anyway, with its own loading message.
+  useEffect(() => {
+    if (ready) hideSplash();
+    else {
+      const timer = setTimeout(hideSplash, 3500);
+      return () => clearTimeout(timer);
+    }
+  }, [ready]);
 
   return (
     <TourProvider>
@@ -86,6 +96,7 @@ function Shell() {
         <Link to="/contact">Contact</Link>
       </footer>
       <CookieBanner />
+      <AppUpdate ready={ready} />
       <TermsGate />
       <BottomNav />
       <ConfettiLayer />
